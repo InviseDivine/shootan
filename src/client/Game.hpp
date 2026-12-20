@@ -120,6 +120,7 @@ public:
     std::string getSetting(std::string key);
 private:
     float m_coyotTime = 120.f;
+    MovementType m_type = MovementType::NONE;
 
     // Funny things
     bool m_cleanScene;
@@ -204,6 +205,8 @@ private:
     void update();
     void render();
 
+    void updateMovement();
+    
     void drawScore();
 
     void detectInput();

@@ -165,6 +165,15 @@ enum Sprite {
     SPRITES_COUNT
 };
 
+enum class MovementType : uint8_t {
+    NONE = 0,
+    LEFT,
+    RIGHT,
+    UP,
+    DOWN,
+    JUMP
+};
+
 enum DisconnectReason {
     WRONG_HEADER = 0,
     NICKNAME_TOO_LONG,

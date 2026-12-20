@@ -233,6 +233,62 @@ void Game::sendMovePacket() {
     }
 }
 
+void Game::updateMovement() {
+    if (!m_player.onLadder) {
+        if (m_type == MovementType::LEFT) {
+            if (m_player.speed.x > -0.175f) {
+                m_player.speed.x -= 0.03f;
+            }
+
+            if (m_player.speed.x < -0.175f) {
+                m_player.speed.x = -0.175f;
+            }
+        }
+
+        if (m_type == MovementType::RIGHT) {
+            if (m_player.speed.x < 0.175f) {
+                m_player.speed.x += 0.03f;
+            }
+            
+            if (m_player.speed.x > 0.175f) {
+                m_player.speed.x = 0.175f;
+            }
+        }
+
+        if (m_type == MovementType::UP || m_type == MovementType::DOWN) {
+            bool ladderInLeft = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER;
+            bool ladderInRight = m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER;
+                
+            if (ladderInLeft || ladderInRight) {
+                int playerX = ladderInLeft ? std::ceil(m_player.x) : std::floor(m_player.x);
+                m_player.onLadder = true;
+                m_player.x = playerX;
+                m_player.speed = {0, 0};                
+            }
+        }
+    } else {
+        bool ladderOnTop = m_level.GetBlock(std::trunc(m_player.x), std::ceil(m_player.y - 1)) == LADDER;
+        if (m_type == MovementType::UP && ladderOnTop) {
+            m_player.speed.y = -0.2f;
+        }
+
+        bool ladderinBottom = m_level.GetBlock(std::trunc(m_player.x), std::floor(m_player.y + 1)) == LADDER;
+        if (m_type == MovementType::DOWN && ladderinBottom) {
+            m_player.speed.y = 0.2f;
+        }
+    }
+
+    if (m_type == MovementType::JUMP) {
+        if (m_coyotTime > 0.f) {
+            m_player.speed.y = -0.3f;
+            m_coyotTime = 0.f;
+        } else if (m_player.onLadder) {
+            m_player.onLadder = false;
+            m_player.speed.y = -0.3f;
+        }
+    }
+}
+
 void Game::detectInput() {
     if (GetKeyPressed() > 0 || IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         m_currentInput = InputType::KEYBOARD;
@@ -502,7 +558,8 @@ void Game::update() {
 
     for (uint32_t i = 0; i < m_timer.getTicks(); i++) {
         m_level.update();
-        
+        updateMovement();
+
         for (int i = 0; i < m_player.reload.size(); i++) {
             auto& reload = m_player.reload.at(i);
 
@@ -679,17 +736,7 @@ void Game::update() {
         }
 
         if (m_currentInput == InputType::KEYBOARD) {
-            if (!m_player.onLadder) {
-                bool ladderInRight = m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER;
-                bool ladderInLeft = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER;
-
-                if ((ladderInRight || ladderInLeft) && (IsKeyDown(KEY_W) || IsKeyPressed(KEY_S))) {
-                    int playerX = ladderInLeft ? std::ceil(m_player.x) : std::floor(m_player.x);
-                    m_player.onLadder = true;
-                    m_player.x = playerX;
-                    m_player.speed = {0, 0};
-                }
-            }
+            if (GetKeyPressed() == KEY_NULL) m_type = MovementType::NONE;
 
             for (uint8_t i = 0; i < m_player.inventory.size(); i++) {
                 if (IsKeyPressed(KEY_ONE + i)) {
@@ -720,45 +767,23 @@ void Game::update() {
             }
 
             if (IsKeyDown(KEY_SPACE)) {
-                if (m_coyotTime > 0.f) {
-                    m_player.speed.y = -0.3f;
-                    m_coyotTime = 0.f;
-                } else if (m_player.onLadder) {
-                    m_player.onLadder = false;
-                    m_player.speed.y = -0.3f;
-                }
+                m_type = MovementType::JUMP;
             }
             
-            bool ladderOnTop = m_level.GetBlock(std::trunc(m_player.x), std::ceil(m_player.y - 1)) == LADDER;
-            if (m_player.onLadder && IsKeyDown(KEY_W) && ladderOnTop) {
-                m_player.speed.y = -0.2f;
+            if (IsKeyDown(KEY_W)) {
+                m_type = MovementType::UP;
             }
 
-            bool ladderinBottom = m_level.GetBlock(std::trunc(m_player.x), std::floor(m_player.y + 1)) == LADDER;
-            if (m_player.onLadder && IsKeyDown(KEY_S) && ladderinBottom) {
-                m_player.speed.y = 0.2f;
+            if (IsKeyDown(KEY_S)) {
+                m_type = MovementType::DOWN;
             }
 
-            if (!m_player.onLadder) {
-                if (IsKeyDown(KEY_A)) {
-                    if (m_player.speed.x > -0.175f) {
-                        m_player.speed.x -= 0.03f;
-                    }
+            if (IsKeyDown(KEY_A)) {
+                m_type = MovementType::LEFT;
+            }
 
-                    if (m_player.speed.x < -0.175f) {
-                        m_player.speed.x = -0.175f;
-                    }
-                }
-
-                if (IsKeyDown(KEY_D)) {
-                    if (m_player.speed.x < 0.175f) {
-                        m_player.speed.x += 0.03f;
-                    }
-
-                    if (m_player.speed.x > 0.175f) {
-                        m_player.speed.x = 0.175f;
-                    }
-                }
+            if (IsKeyDown(KEY_D)) {
+                m_type = MovementType::RIGHT;
             }
 
             if (IsKeyPressed(KEY_F) && m_player.grenade != GRENADE_NONE && !m_player.isDied) {
