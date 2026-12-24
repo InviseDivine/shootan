@@ -235,7 +235,7 @@ void Game::sendMovePacket() {
 
 void Game::updateMovement() {
     if (!m_player.onLadder) {
-        if (m_type == MovementType::LEFT) {
+        if (m_type.at(MovementType::LEFT)) {
             if (m_player.speed.x > -0.175f) {
                 m_player.speed.x -= 0.03f;
             }
@@ -245,7 +245,7 @@ void Game::updateMovement() {
             }
         }
 
-        if (m_type == MovementType::RIGHT) {
+        if (m_type.at(MovementType::RIGHT)) {
             if (m_player.speed.x < 0.175f) {
                 m_player.speed.x += 0.03f;
             }
@@ -255,7 +255,7 @@ void Game::updateMovement() {
             }
         }
 
-        if (m_type == MovementType::UP || m_type == MovementType::DOWN) {
+        if (m_type.at(MovementType::UP) || m_type.at(MovementType::DOWN)) {
             bool ladderInLeft = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER;
             bool ladderInRight = m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER;
                 
@@ -268,17 +268,17 @@ void Game::updateMovement() {
         }
     } else {
         bool ladderOnTop = m_level.GetBlock(std::trunc(m_player.x), std::ceil(m_player.y - 1)) == LADDER;
-        if (m_type == MovementType::UP && ladderOnTop) {
+        if (m_type.at(MovementType::UP) && ladderOnTop) {
             m_player.speed.y = -0.2f;
         }
 
         bool ladderinBottom = m_level.GetBlock(std::trunc(m_player.x), std::floor(m_player.y + 1)) == LADDER;
-        if (m_type == MovementType::DOWN && ladderinBottom) {
+        if (m_type.at(MovementType::DOWN) && ladderinBottom) {
             m_player.speed.y = 0.2f;
         }
     }
 
-    if (m_type == MovementType::JUMP) {
+    if (m_type.at(MovementType::JUMP)) {
         if (m_coyotTime > 0.f) {
             m_player.speed.y = -0.3f;
             m_coyotTime = 0.f;
@@ -569,6 +569,9 @@ void Game::update() {
         }
     }
 
+    // Clearing input
+    m_type = { 0 };
+
     if (!m_chatOpened && !m_paused) {
         if (IsKeyPressed(KEY_F3)) {
             m_showDebug ^= 1;
@@ -581,7 +584,6 @@ void Game::update() {
             mp.sendPacket((char*)&packet, sizeof(RevivePacket), true);
         }
 
-        // TODO: Rewrite
         if (IsGamepadAvailable(0) && m_currentInput == InputType::GAMEPAD) { 
             float leftStickX = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X);
             float leftStickY = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y);
@@ -599,26 +601,8 @@ void Game::update() {
             if (rightStickX > -0.1f && rightStickX < 0.1f) rightStickX = 0.0f;
             if (rightStickY > -0.1f && rightStickY < 0.1f) rightStickY = 0.0f;
             
-            if (!m_player.onLadder) {
-                if ((m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER ||
-                    m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER) 
-                && leftStickY != 0) {
-                    int playerX = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER ? std::ceil(m_player.x) :
-                    m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER ? std::floor(m_player.x) : 0;
-                    m_player.onLadder = true;
-                    m_player.x = std::trunc(playerX);
-                    m_player.speed = {0, 0};
-                }
-            }
-            
-            if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) {
-                if (m_coyotTime > 0.f) {
-                    m_player.speed.y = -0.3f;
-                    m_coyotTime = 0.f;
-                } else if (m_player.onLadder) {
-                    m_player.onLadder = false;
-                    m_player.speed.y = -0.3f;
-                }
+            if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) {
+                m_type.at(MovementType::JUMP) = true;
             }
 
             // TODO: Rewrite gun angle
@@ -643,48 +627,20 @@ void Game::update() {
                 m_player.reload.at(m_player.currentWeapon) = weapons.at(m_player.currentWeapon).reloadTime;
             }
 
-            // TODO: Rewrite
-            if (m_player.onLadder) {
-            // if (m_player.onLadder && IsKeyDown(KEY_W) && m_level.GetBlock(std::trunc(m_player.x), std::ceil(m_player.y - 1)) == LADDER) {
-            //     int playerX = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER ? std::ceil(m_player.x) :
-            //     m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER ? std::floor(m_player.x) : 0;
+            if (leftStickY > 0.5f) {
+                m_type.at(MovementType::DOWN) = true;
+            }
 
-            //     m_player.speed.y = -0.2f;
-            //     m_player.x = playerX;
-            // }
-            // if (m_player.onLadder && (IsKeyDown(KEY_S)) && m_level.GetBlock(std::trunc(m_player.x), std::floor(m_player.y + 1)) == LADDER) {
+            if (leftStickY < -0.5f) {
+                m_type.at(MovementType::UP) = true;
+            }
 
-                if (leftStickY > 0.5f && m_level.GetBlock(std::trunc(m_player.x), std::floor(m_player.y + 1)) == LADDER) {
-                    int playerX = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER ? std::ceil(m_player.x) :
-                    m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER ? std::floor(m_player.x) : 0;
+            if (leftStickX > 0) {
+                m_type.at(MovementType::RIGHT) = true;
+            }
 
-                    m_player.speed.y = 0.2f;
-                    m_player.x = playerX;
-                }
-
-                if (leftStickY < -0.5f && m_level.GetBlock(std::trunc(m_player.x), std::ceil(m_player.y - 1)) == LADDER) {
-                    int playerX = m_level.GetBlock(std::ceil(m_player.x), std::ceil(m_player.y)) == LADDER ? std::ceil(m_player.x) :
-                    m_level.GetBlock(std::floor(m_player.x), std::floor(m_player.y)) == LADDER ? std::floor(m_player.x) : 0;
-
-                    m_player.speed.y = -0.2f;
-                    m_player.x = playerX;
-                }
-            } else {
-                if (leftStickX > 0) {
-                    if (m_player.speed.x <= 0.250f) {
-                        m_player.speed.x += 0.05f;
-                    } else {
-                        m_player.speed.x = 0.250f;
-                    }
-                }
-
-                if (leftStickX < 0) {
-                    if (m_player.speed.x >= -0.250f) {
-                        m_player.speed.x -= 0.05f;
-                    } else {
-                        m_player.speed.x = -0.250f;
-                    }
-                }
+            if (leftStickX < 0) {
+                m_type.at(MovementType::LEFT) = true;
             }
             
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_TRIGGER_1) && m_player.grenade != GRENADE_NONE) {
@@ -709,35 +665,21 @@ void Game::update() {
             // Weapons
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) {
                 auto& mp = Multiplayer::get();
-
-                UpdateWeaponPacket updatePacket {
-                    .index = WeaponType::GUN
-                };
-                mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
+                mp.sendWeaponPacket(WeaponType::GUN);
             }
 
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT)) {
                 auto& mp = Multiplayer::get();
-
-                UpdateWeaponPacket updatePacket {
-                    .index = WeaponType::SHOTGUN
-                };
-                mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
+                mp.sendWeaponPacket(WeaponType::SHOTGUN);
             }
     
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)) {
                 auto& mp = Multiplayer::get();
-
-                UpdateWeaponPacket updatePacket {
-                    .index = WeaponType::SNIPER_RIFLE
-                };
-                mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
+                mp.sendWeaponPacket(WeaponType::SNIPER_RIFLE);
             }
         }
 
         if (m_currentInput == InputType::KEYBOARD) {
-            if (GetKeyPressed() == KEY_NULL) m_type = MovementType::NONE;
-
             for (uint8_t i = 0; i < m_player.inventory.size(); i++) {
                 if (IsKeyPressed(KEY_ONE + i)) {
                     auto& mp = Multiplayer::get();
@@ -767,23 +709,23 @@ void Game::update() {
             }
 
             if (IsKeyDown(KEY_SPACE)) {
-                m_type = MovementType::JUMP;
+                m_type.at(MovementType::JUMP) = true;
             }
             
             if (IsKeyDown(KEY_W)) {
-                m_type = MovementType::UP;
+                m_type.at(MovementType::UP) = true;
             }
 
             if (IsKeyDown(KEY_S)) {
-                m_type = MovementType::DOWN;
+                m_type.at(MovementType::DOWN) = true;
             }
 
             if (IsKeyDown(KEY_A)) {
-                m_type = MovementType::LEFT;
+                m_type.at(MovementType::LEFT) = true;
             }
 
             if (IsKeyDown(KEY_D)) {
-                m_type = MovementType::RIGHT;
+                m_type.at(MovementType::RIGHT) = true;
             }
 
             if (IsKeyPressed(KEY_F) && m_player.grenade != GRENADE_NONE && !m_player.isDied) {

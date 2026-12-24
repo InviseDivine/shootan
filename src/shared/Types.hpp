@@ -165,13 +165,14 @@ enum Sprite {
     SPRITES_COUNT
 };
 
-enum class MovementType : uint8_t {
-    NONE = 0,
-    LEFT,
+enum MovementType : uint8_t {
+    LEFT = 0,
     RIGHT,
     UP,
     DOWN,
-    JUMP
+    JUMP,
+
+    COUNT
 };
 
 enum DisconnectReason {

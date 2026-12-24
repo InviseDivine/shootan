@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <Types.hpp>
 
 // fkcn windows...
 struct _ENetPacket;
@@ -27,6 +28,8 @@ public:
 
     void setConnected(bool connected) { m_connected = connected; }
     void disconnect();
+
+    void sendWeaponPacket(WeaponType type);
 private:
     ENetHost* m_client;
     ENetPeer* m_peer;

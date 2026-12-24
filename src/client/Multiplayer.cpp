@@ -465,3 +465,10 @@ void Multiplayer::sendPacket(char* data, int size, bool reliable) {
         enet_peer_send(m_peer, 0, packet);
     }
 }
+
+void Multiplayer::sendWeaponPacket(WeaponType type) {
+    UpdateWeaponPacket updatePacket {
+        .index = type
+    };
+    sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
+}
