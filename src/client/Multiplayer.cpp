@@ -146,7 +146,8 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
     // NOTE: Because ENet has big fucking scructure of packet, maybe better if we merge some headers
     switch(header) {    
-        // TODO: Replace with struct or smth better :P
+        // NOTE: Server is using AddPlayerPacket for adding old players
+        // so this packet here for compatibility
         case Header::ADDALLPLAYERS: {
             bytes++;
 
@@ -218,8 +219,10 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
                 auto p = Player {
                     .x = pack->position.x,
                     .y = pack->position.y,
-                    .hp = 100,
+                    .hp = pack->hp,
                     .hat = pack->hat,
+                    .isDied = pack->isDied,
+                    .currentWeapon = pack->currentWeapon,
                     .nickname = pack->nickname
                 };
 

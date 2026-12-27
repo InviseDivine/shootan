@@ -146,47 +146,39 @@ void Client::packetReceived(ENetPacket* packet) {
         // TODO: Replace with struct or smth better :P
         auto clientsCount = clients.size();
 
-        auto playerPacketSize = HEADER_SIZE + 
-        sizeof(clientsCount) + (sizeof(float) * 2 + sizeof(uint16_t) + MAX_NAME_LEN + sizeof(uint8_t) * 4 + sizeof(uint32_t)) * (clientsCount - 1);
-        auto playersPacket = new char[playerPacketSize];
+        // auto playerPacketSize = HEADER_SIZE + 
+        // sizeof(clientsCount) + (sizeof(float) * 2 + sizeof(uint16_t) + MAX_NAME_LEN + sizeof(uint8_t) * 4 + sizeof(uint32_t)) * (clientsCount - 1);
+        // auto playersPacket = new char[playerPacketSize];
 
-        playersPacket[0] = Header::ADDALLPLAYERS;
-        playersPacket[1] = (uint8_t)(clients.size() - 1);
-        auto packetIndex = 2;
+        // playersPacket[0] = Header::ADDALLPLAYERS;
+        // playersPacket[1] = (uint8_t)(clients.size() - 1);
+        // auto packetIndex = 2;
 
         for (auto& [id, client] : clients) {
             if (id != m_peer->connectID) {
-                *(uint32_t*)(playersPacket + packetIndex) = id;
-                packetIndex += 4;
-
-                *(float*)(playersPacket + packetIndex) = client.m_player.x;
-                packetIndex += 4;
-                *(float*)(playersPacket + packetIndex) = client.m_player.y;
-                packetIndex += 4;
-
-                *(uint16_t*)(playersPacket + packetIndex) = client.m_player.nickname.length();
-                packetIndex += 2;
-                memcpy(playersPacket + packetIndex, client.m_player.nickname.c_str(), client.m_player.nickname.length());
-                packetIndex += client.m_player.nickname.length();
-
-                *(uint8_t*)(playersPacket + packetIndex) = client.m_player.hp;
-                packetIndex++;
-                *(uint8_t*)(playersPacket + packetIndex) = client.m_player.currentWeapon;
-                packetIndex++;
-                *(uint8_t*)(playersPacket + packetIndex) = client.m_player.hat;
-                packetIndex++;
-                *(uint8_t*)(playersPacket + packetIndex) = client.m_player.isDied;
-                packetIndex++;
+                AddPlayerPacket playerPacket {
+                    .peerId = id,
+                    .position = {client.m_player.x, client.m_player.y},
+                    .hat =  client.m_player.hat,
+                    .isDied = client.m_player.isDied,
+                    .hp = client.m_player.hp,
+                    .currentWeapon = client.m_player.currentWeapon,
+                };
+                
+                std::copy(
+                    client.m_player.nickname.begin(), 
+                    client.m_player.nickname.end(), 
+                    playerPacket.nickname
+                );
+                
+                sendPacketTo((char*)&playerPacket, sizeof(playerPacket), true);
             } 
         }
-
-        sendPacketTo(playersPacket, playerPacketSize);
 
         m_loggedIn = true;
 
         srv.sendServerMessage(std::format("{} joined the server", pack->username));
 
-        delete[] playersPacket;
         delete[] levelPacket;
     } else {
         // Processing packets

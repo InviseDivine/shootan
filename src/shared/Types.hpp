@@ -186,16 +186,26 @@ enum InputType {
     TOUCH
 };
 
+
+// struct AddPlayerPacket : Packet {
+//     Vector2 position = { 0 };
+//     Hat hat = Hat::NONE_HAT;
+//     bool isDied = false;
+//     int hp = 100;
+//     WeaponType currentWeapon = WeaponType::GUN;
+//     char nickname[32] = { 0 };
+// };
+
 struct Player {
     // TODO: Replace with Vector2
     float x, y = 0.f;
     int hp = 100;
 
     Hat hat = Hat::NONE_HAT;
+    bool isDied = false;
+    WeaponType currentWeapon = WeaponType::GUN;
 
     std::string nickname = "";
-
-    WeaponType currentWeapon = WeaponType::GUN;
 
     std::array<bool, WEAPONS_COUNT> inventory = { true };
 
@@ -212,7 +222,8 @@ struct Player {
     GrenadeType grenade = GrenadeType::GRENADE_NONE;
 
     bool onLadder = false;
-    bool isDied = false;
+
+    Vector2 prevPosition;
 };
 
 struct Bullet {
@@ -286,6 +297,9 @@ struct AddPlayerPacket : Packet {
     uint32_t peerId = 0;
     Vector2 position = { 0 };
     Hat hat = Hat::NONE_HAT;
+    bool isDied = false;
+    int hp = 100;
+    WeaponType currentWeapon = WeaponType::GUN;
     char nickname[32] = { 0 };
 };
 

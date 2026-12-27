@@ -22,3 +22,7 @@ int64_t Timer::getNanos() {
 uint32_t Timer::getTicks() {
     return m_ticks;
 }
+
+float Timer::getPassedTime() const {
+    return std::clamp(m_passedTime, 0.0f, 1.0f);
+}

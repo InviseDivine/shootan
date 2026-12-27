@@ -35,6 +35,7 @@ std::string Game::getSetting(std::string key) {
 
 void Game::setEnd(bool end, uint32_t id) {
     m_end = end;
+    
     if (id == 0) {
         for (auto& [id, plr] : m_players) {
             plr.currentWeapon = (WeaponType) 0;
@@ -102,16 +103,19 @@ void Game::setMyHp(int hp) {
 
 void Game::cleanup() {
     m_level = Level();
+
     auto hat = m_player.hat;
     m_player = Player {
         .x = 0, 
         .y = 0, 
         .hp = 100, 
-        .nickname = m_player.nickname,
+        .hat = hat,
+        .isDied = false,
         .currentWeapon = (WeaponType) 0, 
+        .nickname = m_player.nickname,
         .inventory = {true}
     };
-    m_player.hat = hat;
+
     m_messages.clear();
     m_players.clear();
     m_myId = 0;
@@ -361,7 +365,7 @@ void Game::init() {
         configWrite.close();
     }
 
-    SetTargetFPS(60);
+    SetTargetFPS(GetMonitorRefreshRate(0));
 #ifdef __linux__
     if(getenv("SteamDeck")) ToggleFullscreen();
 #endif
@@ -476,6 +480,26 @@ void Game::init() {
     CloseWindow();
 }
 
+Vector2 Game::getRightStickAxis() const {
+    float leftStickX = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X);
+    float leftStickY = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y);
+
+    if (leftStickX > -0.1f && leftStickX < 0.1f) leftStickX = 0.0f;
+    if (leftStickY > -0.1f && leftStickY < 0.1f) leftStickY = 0.0f;
+
+    return Vector2 {leftStickX, leftStickY};
+}
+
+Vector2 Game::getLeftStickAxis() const {
+    float leftStickX = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X);
+    float leftStickY = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y);
+
+    if (leftStickX > -0.1f && leftStickX < 0.1f) leftStickX = 0.0f;
+    if (leftStickY > -0.1f && leftStickY < 0.1f) leftStickY = 0.0f;
+
+    return Vector2 {leftStickX, leftStickY};
+}
+
 // --------------------
 //      Main game
 // --------------------
@@ -490,8 +514,6 @@ void Game::update() {
 
     auto width = GetScreenWidth();
     auto height = GetScreenHeight();
-    
-    m_camera.target = Vector2 {m_player.x, m_player.y};
 
     Vector2 worldMousePos =  GetScreenToWorld2D(m_cursorPos, m_camera);
     static Vector2 zoom = { 0 };
@@ -499,17 +521,13 @@ void Game::update() {
     // TODO: Add up and down zoom
     if (m_player.currentWeapon == SNIPER_RIFLE) {
         if (m_currentInput == InputType::GAMEPAD && IsGamepadAvailable(0)) {
-            float rightStickX = GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_X);
-            float rightStickY = GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_Y);
+            const Vector2 rightStick = getRightStickAxis();
 
-            if (rightStickX > -0.1f && rightStickX < 0.1f) rightStickX = 0.0f;
-            if (rightStickY > -0.1f && rightStickY < 0.1f) rightStickY = 0.0f;  
-
-            if (rightStickX < 0 && m_camera.offset.x < width / 2.0f + 300) {
+            if (rightStick.x < 0 && m_camera.offset.x < width / 2.0f + 300) {
                 zoom.x += 10.f;
             }
 
-            if (rightStickX > 0 && m_camera.offset.x > width / 2.0f - 300) {
+            if (rightStick.x > 0 && m_camera.offset.x > width / 2.0f - 300) {
                 zoom.x -= 10.f;
             }
         } else {
@@ -546,19 +564,16 @@ void Game::update() {
         m_camera.offset = Vector2 { width / 2.0f, height / 2.0f };  
         zoom = {0, 0};
     }
-    
-    Vector2 max = GetWorldToScreen2D(Vector2 { WORLD_SIZE, WORLD_SIZE }, m_camera);
-    Vector2 min = GetWorldToScreen2D(Vector2 { 0, 0 }, m_camera);
-
-    if (max.x < width) m_camera.offset.x = width - (max.x - (float)width/2);
-    if (min.x > 0) m_camera.offset.x = (float)width/2 - min.x;
-    
-    if (max.y < height) m_camera.offset.y = height - (max.y - (float)height/2);
-    if (min.y > 0) m_camera.offset.y = (float)height/2 - min.y;
 
     for (uint32_t i = 0; i < m_timer.getTicks(); i++) {
+        m_player.prevPosition = {m_player.x, m_player.y};
+
         m_level.update();
         updateMovement();
+
+        if (m_loaded) {
+            updatePlayer();
+        }
 
         for (int i = 0; i < m_player.reload.size(); i++) {
             auto& reload = m_player.reload.at(i);
@@ -568,6 +583,23 @@ void Game::update() {
             }
         }
     }
+
+    Vector2 renderPos = Vector2Lerp(
+        m_player.prevPosition,
+        {m_player.x, m_player.y},
+        m_timer.getPassedTime()
+    );
+    m_camera.target = Vector2 {renderPos.x, renderPos.y};
+
+    
+    Vector2 max = GetWorldToScreen2D(Vector2 { WORLD_SIZE, WORLD_SIZE }, m_camera);
+    Vector2 min = GetWorldToScreen2D(Vector2 { 0, 0 }, m_camera);
+
+    if (max.x < width) m_camera.offset.x = width - (max.x - (float)width/2);
+    if (min.x > 0) m_camera.offset.x = (float)width/2 - min.x;
+    
+    if (max.y < height) m_camera.offset.y = height - (max.y - (float)height/2);
+    if (min.y > 0) m_camera.offset.y = (float)height/2 - min.y;
 
     // Clearing input
     m_type = { 0 };
@@ -585,21 +617,10 @@ void Game::update() {
         }
 
         if (IsGamepadAvailable(0) && m_currentInput == InputType::GAMEPAD) { 
-            float leftStickX = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X);
-            float leftStickY = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y);
-
-            float rightStickX = GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_X);
-            float rightStickY = GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_Y);
-
             float rightTrigger = GetGamepadAxisMovement(0, GAMEPAD_AXIS_RIGHT_TRIGGER);
+            const Vector2 leftStick = getLeftStickAxis();
 
             if (rightTrigger < -0.9f) rightTrigger = -1.0f;
-
-            if (leftStickX > -0.1f && leftStickX < 0.1f) leftStickX = 0.0f;
-            if (leftStickY > -0.1f && leftStickY < 0.1f) leftStickY = 0.0f;
-
-            if (rightStickX > -0.1f && rightStickX < 0.1f) rightStickX = 0.0f;
-            if (rightStickY > -0.1f && rightStickY < 0.1f) rightStickY = 0.0f;
             
             if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) {
                 m_type.at(MovementType::JUMP) = true;
@@ -627,19 +648,19 @@ void Game::update() {
                 m_player.reload.at(m_player.currentWeapon) = weapons.at(m_player.currentWeapon).reloadTime;
             }
 
-            if (leftStickY > 0.5f) {
+            if (leftStick.y > 0.5f) {
                 m_type.at(MovementType::DOWN) = true;
             }
 
-            if (leftStickY < -0.5f) {
+            if (leftStick.y < -0.5f) {
                 m_type.at(MovementType::UP) = true;
             }
 
-            if (leftStickX > 0) {
+            if (leftStick.x > 0) {
                 m_type.at(MovementType::RIGHT) = true;
             }
 
-            if (leftStickX < 0) {
+            if (leftStick.x < 0) {
                 m_type.at(MovementType::LEFT) = true;
             }
             
@@ -689,7 +710,6 @@ void Game::update() {
                     mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
                 }
             }
-
 
             // TODO: Rewrite gun angle
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {  
@@ -778,10 +798,6 @@ void Game::update() {
             if (IsKeyPressed(KEY_ESCAPE) && !m_paused) m_chatOpened ^= 1;
         }
     }
-
-    if (m_loaded) {
-        updatePlayer();
-    }
 }
 void Game::render() {
     ClearBackground({4, 4, 50, 255});
@@ -792,9 +808,6 @@ void Game::render() {
     float scale = fmaxf(zoomWidth, zoomHeight);
     
     Vector2 worldMousePos = GetScreenToWorld2D(m_cursorPos, m_camera);
-
-    Vector2 origin = GetScreenToWorld2D({45.f, 45.f}, m_camera);
-
     Vector2 direction = Vector2Subtract(worldMousePos, {m_player.x + 0.5f, m_player.y + 0.5f});
 
     float anglePrev = 0;
@@ -869,17 +882,23 @@ void Game::render() {
         
         // Current player
         if (!m_player.isDied) {
-            rm.drawSpriteFromSheet(PLAYER_SPRITE, {m_player.x, m_player.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
+            Vector2 renderPos = Vector2Lerp(
+                m_player.prevPosition,
+                {m_player.x, m_player.y},
+                m_timer.getPassedTime()
+            );
+
+            rm.drawSpriteFromSheet(PLAYER_SPRITE, {renderPos.x, renderPos.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
 
             if (m_player.hat != NONE_HAT) {
                 auto& hatPos = rm.getHatPos(m_player.hat);
                 auto& hatSize = rm.getSpriteSize(rm.getHatSprite(m_player.hat));
 
-                rm.drawSpriteFromSheet(rm.getHatSprite(m_player.hat), {m_player.x + hatPos.x / 8, m_player.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
+                rm.drawSpriteFromSheet(rm.getHatSprite(m_player.hat), {renderPos.x + hatPos.x / 8, renderPos.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
                 {0, 0}, 0, WHITE, flip);
             }
 
-            rm.drawWeaponPlayer((WeaponType)m_player.currentWeapon, angle, {m_player.x, m_player.y}, WHITE, flip);
+            rm.drawWeaponPlayer((WeaponType)m_player.currentWeapon, angle, {renderPos.x, renderPos.y}, WHITE, flip);
         }
 
     EndMode2D();

@@ -16,4 +16,5 @@ public:
     Timer(float ticksPerSecond);
     void advanceTime();
     uint32_t getTicks();
+    float getPassedTime() const;
 };
