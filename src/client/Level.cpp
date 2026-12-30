@@ -64,10 +64,6 @@ void Level::read() {
         world.read(reinterpret_cast<char*>(m_respawnPoints.data()), spawnpointSize * sizeof(Vector2));
 
         world.close();
-
-        for (auto& coll : m_collectiblies) {
-            coll.newY = coll.pos.y;
-        }
     }   
 }
 void Level::drawBlock(Block block, int x, int y, Color color) {
@@ -109,10 +105,8 @@ void Level::render() {
         }
     }
     
-    static float timee;
-
-    timee += GetFrameTime();
-
+    static float time = time + GetFrameTime();
+    
     for (auto& coll : m_collectiblies) {
         // auto& tex = game.getTexture(coll.type);
         // auto texHeight = tex.height * 0.02f;
@@ -123,18 +117,35 @@ void Level::render() {
 
         // && coll.type != 0) {       
 
-        coll.newY = coll.newY + (float)sin(timee) * 0.002f;
-            // DrawTexturePro(tex, {0, 0, (float)tex.width, (float)tex.height}, 
-            // {coll.pos.x, coll.newY - (texHeight / 2), tex.width * 0.02f, texHeight}, {0, 0}, 0, WHITE);
-        // }
-        
-        rm.drawCollectible(coll.type, {coll.pos.x, coll.newY}, WHITE);  
+        float y = coll.pos.y + sinf(time) * 0.002f;
+
+        rm.drawCollectible(coll.type, {coll.pos.x, y}, WHITE);
+
+        if (game.getEditor()) {
+            if (ONSCREEN(max.x, max.y, min.x, min.y, coll.pos.x, coll.pos.y)) {
+                DrawRectangleLinesEx({coll.pos.x, coll.pos.y, 1.f, 1.f}, 0.2f, MAROON);
+            }
+        }
     }
 
     for (auto& grenade : m_grenades) {
         rm.drawSpriteFromSheet(GRENADE_SPRITE, {grenade.pos.x, grenade.pos.y, 0.5f, 0.5f});
     }
     
+    for (auto& grenadeEffect : m_grenadesEffect) {
+        const Vector2 srcSize = {32, 32};
+        const Vector2 destSize = {(srcSize.x * 2) * zoom, (srcSize.y * 2) * zoom};
+
+        DrawTexturePro(
+            rm.getGrenadeEffect(),
+            {srcSize.x * grenadeEffect.animationPos, 0, srcSize.x, srcSize.y},
+            {grenadeEffect.pos.x - (destSize.x / 2), grenadeEffect.pos.y - (destSize.y / 2), destSize.x, destSize.y},
+            { 0 },
+            0.f,
+            WHITE
+        );
+    }
+
     if (game.getEditor()) {
         for (auto& [x, y] : m_respawnPoints) {
             if (ONSCREEN(max.x, max.y, min.x, min.y, x, y)) {
@@ -148,6 +159,22 @@ void Level::update() {
     for (auto& bullet : m_bullets) {
         bullet.pos.x += bullet.velocity.x;
         bullet.pos.y += bullet.velocity.y;
+    }
+    
+    for (int i = 0; i < m_grenadesEffect.size(); i++) {
+        auto& effect = m_grenadesEffect.at(i);
+
+        static int ticks = 0;
+        ticks++;
+
+        if (ticks >= 3) {
+            effect.animationPos++;
+            ticks = 0;
+        }
+
+        if (effect.animationPos >= 5) {
+            m_grenadesEffect.erase(m_grenadesEffect.begin() + i);
+        }
     }
 
     for (auto& grenade : m_grenades) {

@@ -334,7 +334,7 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
                 auto type = *(uint8_t*)bytes;
                 bytes++;
-                game.getLevel().addCollectible({{x, y}, (CollectibleType) type, 0, y});
+                game.getLevel().addCollectible({{x, y}, (CollectibleType) type, 0});
             }
 
             game.setLoaded(true);
@@ -437,7 +437,6 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
         case Header::REMOVEGRENADE: {
             RemoveGrenadePacket* pack = reinterpret_cast<RemoveGrenadePacket*>(packet->data);
             game.getLevel().removeGrenade(pack->grenadeId);
-            
             break;
         }
 

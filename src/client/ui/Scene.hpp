@@ -33,4 +33,5 @@ public:
     virtual void onScreenSizeChange() {};
     virtual void textEdited(Gui::Textbox* textbox, std::string str) {}
     virtual void buttonClicked(Gui::Button* button) {}
+    virtual void cursorOnButton(Gui::Button* button) {}
 };

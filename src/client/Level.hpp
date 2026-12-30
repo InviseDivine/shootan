@@ -59,8 +59,9 @@ public:
     }
 
     inline void setBlock(Block block, int x, int y) { 
+        printf("set block");
         if (x >= 0 && x < WORLD_SIZE && y >= 0 && y < WORLD_SIZE) {
-            m_world.at(PACK_INDEX(x, y, WORLD_SIZE)) = block; 
+            m_world.at(PACK_INDEX(x, y, WORLD_SIZE)) = block;
         } 
     } 
     CollectibleType getCollectible(Vector2 pos) {
@@ -75,7 +76,7 @@ public:
         return CollectibleType::NONE;
     }
 
-    void addCollectible(Collectible coll) { coll.newY = coll.pos.y; m_collectiblies.push_back(coll); }
+    void addCollectible(Collectible coll) { m_collectiblies.push_back(coll); }
     void editCollectible(Vector2 pos, CollectibleType type) {        
         for (int i = 0; i < m_collectiblies.size(); i++) {
             auto& coll = m_collectiblies.at(i);
@@ -141,13 +142,26 @@ public:
     void write();
 
     void addGrenade(Grenade grenade) { m_grenades.push_back(grenade); }
-    void removeGrenade(uint32_t id) { 
-        std::erase_if(m_grenades, [&id](Grenade grenade) { 
-            return grenade.id == id;
+    void removeGrenade(uint32_t id) {
+        auto grenade = std::find_if(m_grenades.begin(), m_grenades.end(), [id](Grenade it) {
+            return it.id == id;
         });
+
+        if (grenade != m_grenades.end()) {
+            m_grenadesEffect.push_back({grenade->pos, 0});
+            m_grenades.erase(grenade);
+        }
     }
+
     std::vector<Vector2> getBlocksAround(Vector2 pos, int radius);
 private:
+    struct GrenadeEffect {
+        Vector2 pos      = { 0 };
+        int animationPos = 0;
+    };
+
+    std::vector<GrenadeEffect> m_grenadesEffect;
+
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_world;
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_background;
 

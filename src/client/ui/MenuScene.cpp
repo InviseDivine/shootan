@@ -7,8 +7,8 @@ void MenuScene::setHatBounds(Hat hat) {
     auto& game = Game::get();
     auto& rm = ResourceManager::get();
 
-    auto& size = rm.getSpriteSize(rm.getHatSprite(game.getPlayer().hat));
-    auto bounds = m_hat.getBounds();
+    const auto& size = rm.getSpriteSize(rm.getHatSprite(game.getPlayer().hat));
+    auto bounds      = m_hat.getBounds();
     bounds.width = size.x * 6;
     bounds.height = size.y * 6;
     bounds.y = m_player.getBounds().y + rm.getHatPos(hat).y * 6;
@@ -75,8 +75,14 @@ void MenuScene::textEdited(Gui::Textbox* textbox, std::string str) {
         return;
     }
 }
+
+void MenuScene::cursorOnButton(Gui::Button* button) {
+    
+}
+
 void MenuScene::buttonClicked(Gui::Button* button) {
     auto& game = Game::get();
+    auto& rm = ResourceManager::get();
 
     if (button == &m_play) {
         if (!m_ip.getString().empty()) {

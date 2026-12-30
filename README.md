@@ -13,8 +13,8 @@ Just a simple 2D shooter made with Raylib and ENet
 - [ ] Zombie mode
 - [ ] Melee weapons
 - [ ] Sounds
-- [ ] Effects for grenade
-- [ ] Fix gun angle
+- [X] Effects for grenade
+- [X] Fix gun angle
 - [ ] Tutorial level
 
 ## Screenshots

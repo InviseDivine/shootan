@@ -121,6 +121,7 @@ public:
 
     Vector2 getRightStickAxis() const;
     Vector2 getLeftStickAxis ()  const;
+
 private:
     float m_coyotTime = 120.f;
     std::array<bool, MovementType::COUNT> m_type;
@@ -145,7 +146,7 @@ private:
 
     bool m_paused;
 
-    Vector2 m_prevPos;
+    Vector2 m_worldMousePos;
     // Editor
     Block m_currentBlock = Block::GRASS;
     bool m_loaded;
@@ -206,7 +207,7 @@ private:
     float m_diedTicks;
     
     bool m_showDebug;
-    
+
     // Functions
     void update();
     void render();

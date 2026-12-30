@@ -291,6 +291,27 @@ void Game::updateMovement() {
             m_player.speed.y = -0.3f;
         }
     }
+
+    if (m_type.at(MovementType::FIRE)) {
+        Vector2 playerPos = {
+            m_player.x + PLAYER_SIZE / 2.0f,
+            m_player.y + PLAYER_SIZE / 2.0f
+        };
+        Vector2 direction = Vector2Subtract(m_worldMousePos, playerPos);
+
+        float angle = atan2f(direction.y, direction.x);
+
+        auto& mp = Multiplayer::get();
+
+        // NOTE: Client packet smaller than packet that server send
+        ShootPacket bulletPacket {
+            .angle = angle
+        };
+
+        mp.sendPacket((char*)&bulletPacket, sizeof(bulletPacket), true);
+
+        m_player.reload.at(m_player.currentWeapon) = weapons.at(m_player.currentWeapon).reloadTime;
+    }
 }
 
 void Game::detectInput() {
@@ -328,6 +349,7 @@ void Game::init() {
     SetConfigFlags(FLAG_WINDOW_ALWAYS_RUN);
 
     InitWindow(1280, 720, "Shootan");
+    InitAudioDevice();
     
     // Parsing settings
     std::ifstream config("config.txt");
@@ -365,7 +387,7 @@ void Game::init() {
         configWrite.close();
     }
 
-    SetTargetFPS(GetMonitorRefreshRate(0));
+    SetTargetFPS(60);
 #ifdef __linux__
     if(getenv("SteamDeck")) ToggleFullscreen();
 #endif
@@ -515,7 +537,9 @@ void Game::update() {
     auto width = GetScreenWidth();
     auto height = GetScreenHeight();
 
-    Vector2 worldMousePos =  GetScreenToWorld2D(m_cursorPos, m_camera);
+    Vector2 worldMousePos = GetScreenToWorld2D(m_cursorPos, m_camera);
+    m_worldMousePos = worldMousePos;
+
     static Vector2 zoom = { 0 };
 
     // TODO: Add up and down zoom
@@ -565,11 +589,12 @@ void Game::update() {
         zoom = {0, 0};
     }
 
+    updateMovement();
+
     for (uint32_t i = 0; i < m_timer.getTicks(); i++) {
         m_player.prevPosition = {m_player.x, m_player.y};
 
         m_level.update();
-        updateMovement();
 
         if (m_loaded) {
             updatePlayer();
@@ -627,25 +652,8 @@ void Game::update() {
             }
 
             // TODO: Rewrite gun angle
-            if (rightTrigger > 0) {
-                auto& rm = ResourceManager::get();
-        
-                Vector2 gunPos = {m_player.x + 0.5f, m_player.y + 0.5f};
-
-                Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
-
-                float angle = atan2f(direction.y, direction.x);
-
-                auto& mp = Multiplayer::get();
-
-                // NOTE: Client packet smaller than packet that server send
-                ShootPacket bulletPacket {
-                    .angle = angle
-                };
-
-                mp.sendPacket((char*)&bulletPacket, sizeof(bulletPacket), true);
-
-                m_player.reload.at(m_player.currentWeapon) = weapons.at(m_player.currentWeapon).reloadTime;
+            if (rightTrigger > 0) {        
+                m_type.at(MovementType::FIRE) = true;
             }
 
             if (leftStick.y > 0.5f) {
@@ -713,19 +721,7 @@ void Game::update() {
 
             // TODO: Rewrite gun angle
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {  
-                auto& rm = ResourceManager::get();
-                auto& mp = Multiplayer::get();
-
-                Vector2 gunPos = {m_player.x + 0.5f, m_player.y + 0.5f};
-                Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
-                float angle = atan2f(direction.y, direction.x);
-
-                ShootPacket updatePacket {
-                    .angle = angle
-                };
-                mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
-
-                m_player.reload.at(m_player.currentWeapon) = weapons.at(m_player.currentWeapon).reloadTime;
+                m_type.at(MovementType::FIRE) = true;
             }
 
             if (IsKeyDown(KEY_SPACE)) {
@@ -847,8 +843,8 @@ void Game::render() {
                 rm.drawSpriteFromSheet(PLAYER_SPRITE, {client.x, client.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flipClient);
 
                 if (m_player.hat != NONE_HAT) {
-                    auto& hatPos = rm.getHatPos(client.hat);
-                    auto& hatSize = rm.getSpriteSize(rm.getHatSprite(client.hat));
+                    const auto& hatPos  = rm.getHatPos(client.hat);
+                    const auto& hatSize = rm.getSpriteSize(rm.getHatSprite(client.hat));
                         
                     rm.drawSpriteFromSheet(
                         rm.getHatSprite(client.hat), 
@@ -891,8 +887,8 @@ void Game::render() {
             rm.drawSpriteFromSheet(PLAYER_SPRITE, {renderPos.x, renderPos.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
 
             if (m_player.hat != NONE_HAT) {
-                auto& hatPos = rm.getHatPos(m_player.hat);
-                auto& hatSize = rm.getSpriteSize(rm.getHatSprite(m_player.hat));
+                const auto& hatPos  = rm.getHatPos(m_player.hat);
+                const auto& hatSize = rm.getSpriteSize(rm.getHatSprite(m_player.hat));
 
                 rm.drawSpriteFromSheet(rm.getHatSprite(m_player.hat), {renderPos.x + hatPos.x / 8, renderPos.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
                 {0, 0}, 0, WHITE, flip);
@@ -1218,7 +1214,7 @@ void Game::updateEditor() {
         
         static int ticksBlocks = 0;
 
-        if (!IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && prevRight && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks == 0) {
+        if (!IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && prevRight && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks <= 0) {
             if (m_level.GetBlock(worldMousei.x, worldMousei.y)) {
                 addElement(StackElement {.removed = true, .type = (Block)m_level.GetBlock(worldMousei.x, worldMousei.y), .position = worldMousei});
                 m_level.setBlock(AIR, worldMousei.x, worldMousei.y);
@@ -1233,8 +1229,8 @@ void Game::updateEditor() {
                 m_level.removeSpawnpoint(worldMousei);
             }
         }
-
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && prevLeft && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks == 0) {
+        
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && prevLeft && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks <= 0) {
             if (m_spawn) {
                 m_level.setSpawnpoint({worldMousei.x, worldMousei.y});
                 addElement(StackElement {.removed = false, .type = Block::BLOCKS_COUNT, .position = worldMousei});
@@ -1249,6 +1245,8 @@ void Game::updateEditor() {
                 addElement(StackElement {.removed = false, .type = m_currentBlock, .position = worldMousei, .background = false});
             }
         }
+
+        printf("%d %d %d %d \n", prevLeft, ticksBlocks, !CheckCollisionPointRec(mousePos, bg), !IsMouseButtonDown(MOUSE_BUTTON_LEFT));
 
         if (IsKeyDown(KEY_LEFT_SHIFT) && !m_blocks) {
             if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
@@ -1331,7 +1329,7 @@ void Game::updateEditor() {
 
         if (ticksRight <= 0) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
-                ticksRight = 7;
+                ticksRight = 7 * std::ceil(GetFPS() / 60);
                 prevRight = true;
             }
         } else {
@@ -1345,7 +1343,7 @@ void Game::updateEditor() {
 
         if (ticksLeft <= 0) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                ticksLeft = 7;
+                ticksLeft = 7 * std::ceil(GetFPS() / 60);
                 prevLeft = true;
             }
         } else {
@@ -1358,7 +1356,7 @@ void Game::updateEditor() {
         }
 
         if (m_blocks) {
-            ticksBlocks = 6;
+            ticksBlocks = 6 * std::ceil(GetFPS() / 60);
         } else if (ticksBlocks > 0) {
             ticksBlocks--;
         }
@@ -1391,8 +1389,8 @@ void Game::renderEditor() {
             rm.drawSpriteFromSheet(PLAYER_SPRITE, {m_player.x, m_player.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
 
             if (m_player.hat != NONE_HAT) {
-                auto& hatPos = rm.getHatPos(m_player.hat);
-                auto& hatSize = rm.getSpriteSize(rm.getHatSprite(m_player.hat));
+                const auto& hatPos  = rm.getHatPos(m_player.hat);
+                const auto& hatSize = rm.getSpriteSize(rm.getHatSprite(m_player.hat));
 
                 rm.drawSpriteFromSheet(rm.getHatSprite(m_player.hat), {m_player.x + hatPos.x / 8, m_player.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
                 {0, 0}, 0, WHITE, flip);

@@ -13,11 +13,30 @@
 #define RAD2DEG (180.0f/PI)
 #define MAX_NAME_LEN 30
 
-std::array<Vector2, WEAPONS_COUNT> weaponsSize {{
-    {1.2f, 0.72f},  // PISTOL
-    {1.44f, 0.48f},  // SHOTGUN
-    {1.92f, 0.48f}, // SNIPER_RIFLE
-}};
+constexpr std::array<int8_t, WEAPONS_COUNT> muzzlesOffset {
+    4,
+    4,
+    8,
+};
+
+Vector2 Vector2Add(Vector2 v1, Vector2 v2) {
+    Vector2 result = { v1.x + v2.x, v1.y + v2.y };
+
+    return result;
+}
+
+// https://github.com/raysan5/raylib/blob/432459a6f071496ccb2104bb38262aed5ca09006/src/raymath.h#L508
+Vector2 Vector2Rotate(Vector2 v, float angle) {
+    Vector2 result = { 0 };
+
+    float cosres = cosf(angle);
+    float sinres = sinf(angle);
+
+    result.x = v.x*cosres - v.y*sinres;
+    result.y = v.x*sinres + v.y*cosres;
+
+    return result;
+}
 
 void sendBullet(Bullet& bullet, float angle) {
     AddBulletPacket packet {
@@ -227,20 +246,34 @@ void Client::packetReceived(ENetPacket* packet) {
                         auto angle = pack->angle;
                         auto& level = srv.getLevel();
 
-                        Vector2 gunPos = {weaponsSize.at(m_player.currentWeapon).x, 0};
-
                         float cosA = cosf(angle);
                         float sinA = sinf(angle);
-
-                        Vector2 gunWorld = {
-                            gunPos.x * cosA - gunPos.y * sinA,
-                            gunPos.x * sinA + gunPos.y * cosA
+                        
+                        Vector2 gunPos = {
+                            m_player.x + PLAYER_SIZE / 2.0f,
+                            m_player.y + PLAYER_SIZE / 2.0f
                         };
+
+                        const auto& size = weaponsSize.at(m_player.currentWeapon);
+
+                        bool flip = cosA < 0;
+
+                        Vector2 muzzleOffset = {
+                            size.x,
+                            -size.y / muzzlesOffset.at(m_player.currentWeapon)
+                        };
+
+                        if (flip)
+                            muzzleOffset.y *= -1;
+
+                        Vector2 gunWorld = Vector2Add(
+                            gunPos,
+                            Vector2Rotate(muzzleOffset, angle)
+                        );
 
                         Weapon& wpn = weapons.at(m_player.currentWeapon);
                         float angleDeg = angle * RAD2DEG;
 
-                        int flip = !(angleDeg >= -90 && angleDeg < 90) ? -1 : 1;
                         if (m_player.currentWeapon == SHOTGUN) {
                             std::uniform_real_distribution<float> distr(-0.1f, 0.1f); 
 
@@ -249,8 +282,13 @@ void Client::packetReceived(ENetPacket* packet) {
                                 cosA = cosf(angl);
                                 sinA = sinf(angl);
 
+                                gunWorld = Vector2Add(
+                                    gunPos,
+                                    Vector2Rotate(muzzleOffset, angl)
+                                );
+
                                 Bullet bullet = Bullet {
-                                    {gunWorld.x + 0.2f + m_player.x, gunWorld.y + m_player.y + 0.3f},   
+                                    gunWorld,   
                                     {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed}, 
                                     static_cast<uint32_t>(level.bulletSize()),
                                     0,
@@ -267,7 +305,7 @@ void Client::packetReceived(ENetPacket* packet) {
                             m_player.reload.at(m_player.currentWeapon) = wpn.reloadTime;
                         } else {
                             Bullet bullet = Bullet {
-                                {gunWorld.x + 0.2f + m_player.x, gunWorld.y + m_player.y + 0.3f},   
+                                gunWorld,   
                                 {cosf(angle) * wpn.bulletSpeed, sinf(angle) * wpn.bulletSpeed}, 
                                 static_cast<uint32_t>(level.bulletSize()),
                                 0,

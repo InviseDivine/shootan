@@ -2,6 +2,7 @@
 #include <array>
 #include "Types.hpp"
 #include <raylib.h>
+#include <unordered_map>
 
 // PISTOL_SPRITE = 0,
 // SHOTGUN_SPRITE,
@@ -29,17 +30,28 @@ public:
 
     bool isSpriteOnScreen(Collectible coll); 
 
-    const Vector2 getSpriteSize(Sprite index);
+    Vector2 getSpriteSize(Sprite index) const;
 
-    const Sprite getWeaponSprite(WeaponType weapon);
+    Sprite getWeaponSprite(WeaponType weapon) const;
 
-    const Sprite getHatSprite(Hat hat);
+    Sprite getHatSprite(Hat hat) const;
 
-    const Vector2 getHatPos(Hat hat);
+    Vector2 getHatPos(Hat hat) const;
+
+    Texture2D getGrenadeEffect() const { return m_grenadeEffect; };
+
+    void playSound(std::string name);
 private:
+    void loadSound(std::string path);
+    Sound& getSound(std::string name);
+
+    std::unordered_map<std::string, Sound> m_sounds;
+    
     Texture2D m_spritesheet;
     Texture2D m_blocks;
-    Rectangle getSrc(Sprite index, bool flip = false);
+    Texture2D m_grenadeEffect;
+
+    Rectangle getSrc(Sprite index, bool flip = false) const;
 
     std::array<Rectangle, SPRITES_COUNT> m_texturesSrc {{
         {0, 0, 20, 12},  // PISTOL
@@ -51,8 +63,8 @@ private:
         {0, 27, 11, 10}, // MEDKIT_SPRITE
         {44, 0, 8, 6},   // LUFFY_HAT_SPRITE
         {52, 0, 7, 6},   // COOL_SUNGLASSES_HAT_SPRITE
-        {8, 20, 7, 7},   // CROWN_SPRITE
-        {11, 32, 5, 5},  // GRENADE_SPRITE
-        {11, 27, 5, 5},  // CURSOR_SPRITE
+        {8, 19, 7, 7},   // CROWN_SPRITE
+        {11, 31, 5, 5},  // GRENADE_SPRITE
+        {11, 26, 5, 5},  // CURSOR_SPRITE
     }};
 };
