@@ -68,14 +68,15 @@ public:
 
         return m_respawnPoints.at(distrib(m_gen)); 
     }
-    int bulletSize() { return m_bullets.size(); }
+
+    uint32_t nextBulletId() { return m_nextBulletId++; }
+    uint32_t nextGrenadeId() { return m_nextGrenadeId++; }
 
     bool read(const std::string& filepath = "world.dat");
     bool write(const std::string& filepath = "world.dat") const;
 
     std::mt19937& getGen() { return m_gen; }
 
-    uint32_t grenadesSize() { return m_grenades.size(); }
     void addGrenade(Grenade grenade) { m_grenades.push_back(grenade); }
 
 protected:
@@ -99,6 +100,8 @@ private:
     float clipY(Rectangle box, float dy) const;
 
     std::unordered_map<uint32_t, Player> m_players;
+    uint32_t m_nextBulletId{};
+    uint32_t m_nextGrenadeId{};
     std::mt19937 m_gen;
     uint32_t m_scoreLimit;
     bool m_roundEnd{};

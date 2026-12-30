@@ -223,7 +223,7 @@ void Client::packetReceived(ENetPacket* packet) {
                             };
                             Bullet bullet{
                                 origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
-                                static_cast<uint32_t>(level.bulletSize()),
+                                level.nextBulletId(),
                                 0, wpn.lifeTime, playerId, weapon
                             };
                             level.addBullet(bullet);
@@ -309,7 +309,7 @@ void Client::packetReceived(ENetPacket* packet) {
                     const auto pos = player.getPos();
                     grenade.setPos({pos.x + 0.5f, pos.y + 0.5f});
                     grenade.setVelocity({stats.speed * cosf(angle), stats.speed * sinf(angle)});
-                    grenade.setId(level.grenadesSize());
+                    grenade.setId(level.nextGrenadeId());
                     grenade.setGrenadeId(grenadeType);
                     grenade.setLifeTime(stats.lifeTime);
                     grenade.setOwner(playerId);
