@@ -304,17 +304,17 @@ void Level::update() {
     }
 
     for (auto& coll : m_collectibles) {
-        for (auto& [id, player] : m_players) {
-            if (coll.respawnTime > 0) {
-                if (coll.isSent) {
-                    m_events->onCollectibleChanged(coll.pos, CollectibleType::NONE);
-                    coll.isSent = false;
-                }
-
-                coll.respawnTime -= 1.f;
-                continue;
+        if (coll.respawnTime > 0) {
+            if (coll.isSent) {
+                m_events->onCollectibleChanged(coll.pos, CollectibleType::NONE);
+                coll.isSent = false;
             }
 
+            coll.respawnTime -= 1.f;
+            continue;
+        }
+
+        for (auto& [id, player] : m_players) {
             if (!player.isDead() && CheckCollisionPlayerPoint(coll.pos, player)) {
                 if (!collect(id, player, coll.type)) continue;
                 coll.respawnTime = 600.f;
