@@ -86,17 +86,6 @@ enum GrenadeType : uint8_t {
     GRENADES_COUNT
 };
 
-struct Grenade {    
-    Vector2 velocity;
-    Vector2 pos;
-    
-    uint32_t id;
-    GrenadeType grenadeId;
-    uint32_t owner;
-    
-    float lifeTime;
-};
-
 struct GrenadeStats {
     int burstRadius;
     int damage;
@@ -171,13 +160,16 @@ enum MovementType : uint8_t {
     DOWN,
     JUMP,
     FIRE,
-    
+    THROW_GRENADE,
+
     COUNT
 };
 
-enum DisconnectReason {
-    WRONG_HEADER = 0,
-    NICKNAME_TOO_LONG,
+enum class DisconnectReason {
+    WrongHeader = 0,
+    NicknameTooLong,
+    ConnectionFailed,
+    Timeout
 };
 
 enum InputType {
@@ -191,51 +183,6 @@ constexpr std::array<Vector2, WEAPONS_COUNT> weaponsSize {{
     {1.44f, 0.48f},  // SHOTGUN
     {1.92f, 0.48f}, // SNIPER_RIFLE
 }};
-
-struct Player {
-    // TODO: Replace with Vector2
-    float x, y = 0.f;
-    int hp = 100;
-
-    Hat hat = Hat::NONE_HAT;
-    bool isDied = false;
-    WeaponType currentWeapon = WeaponType::GUN;
-
-    std::string nickname = "";
-
-    std::array<bool, WEAPONS_COUNT> inventory = { true };
-
-    Vector2 speed = { 0 };
-
-    bool onGround = true;
-
-    int score = 0;  
-
-    std::array<float, WEAPONS_COUNT> reload = { 0 };
-
-    float angle = 0.f;
-    
-    GrenadeType grenade = GrenadeType::GRENADE_NONE;
-
-    bool onLadder = false;
-
-    Vector2 prevPosition;
-};
-
-struct Bullet {
-    Vector2 pos;
-    Vector2 velocity;
-
-    uint32_t id;
-    
-    float angle;
-
-    float lifeTime;
-    
-    uint32_t owner;
-
-    uint8_t weaponId;
-};
 
 struct Packet {};
 
@@ -393,4 +340,4 @@ struct ThrowGrenadePacket {
     float angle = 0.f;
 };
 
-#pragma pack(pop) 
+#pragma pack(pop)

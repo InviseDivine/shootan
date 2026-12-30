@@ -32,6 +32,7 @@ public:
 
     Vector2 getSpriteSize(Sprite index) const;
 
+    Sprite getCollectibleSprite(CollectibleType type) const;
     Sprite getWeaponSprite(WeaponType weapon) const;
 
     Sprite getHatSprite(Hat hat) const;
@@ -46,7 +47,7 @@ private:
     Sound& getSound(std::string name);
 
     std::unordered_map<std::string, Sound> m_sounds;
-    
+
     Texture2D m_spritesheet;
     Texture2D m_blocks;
     Texture2D m_grenadeEffect;

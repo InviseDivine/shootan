@@ -28,7 +28,10 @@ int Server::init() {
     }
 
     std::cout << "Starting server on port " << address.port << "..." << std::endl;    
-    m_level.read("world.dat");
+    if (!m_level.read()) {
+        std::cerr << "Failed to load world.dat" << std::endl;
+        return 1;
+    }
 
     return update();
 }
@@ -38,15 +41,14 @@ void Server::sendServerMessage(std::string msg) {
 
     std::copy(msg.begin(), msg.end(), broadcastMessage.message);
             
-    broadcast((char*)&broadcastMessage, sizeof(broadcastMessage));
+    broadcast(broadcastMessage);
     std::cout << msg << std::endl;
 }
 
-void Server::broadcast(char* data, int size, bool reliable) {
-    uint32_t flag = (reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT);
-    auto enetPacket = enet_packet_create(data, size, flag);
+void Server::broadcastBytes(const void* data, size_t size, bool reliable) {
+    auto enetPacket = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
 
-    enet_host_broadcast(m_server, static_cast<uint8_t>(0), enetPacket);
+    if (enetPacket) enet_host_broadcast(m_server, reliable ? 0 : 1, enetPacket);
 }
 
 // private
@@ -54,102 +56,69 @@ int Server::update() {
     while (true) {
         m_timer.advanceTime();
         
-        for (uint32_t i = 0; i < m_timer.getTicks(); i++) {
+        const auto ticks = m_timer.getTicks();
+        for (uint32_t i = 0; i < ticks; i++) {
             m_level.update();
         }
         
         ENetEvent event;
-
-        while (enet_host_service(m_server, &event, 20) > 0) {
-            auto id = event.peer->connectID;
-
-            switch (event.type) {
-                case ENET_EVENT_TYPE_CONNECT: {
-                    if (!m_clients.contains(id)) {
-                        event.peer->data = (void*)((uintptr_t)id);
-
-                        m_clients.emplace(id, Client(event.peer));
-                    }
-
-                    break;
-                }
-
-                case ENET_EVENT_TYPE_DISCONNECT: {
-                    auto disconnectID = (uint32_t)((uintptr_t)event.peer->data);
-
-                    std::cout << "disconnecting id: " << disconnectID << std::endl;
-                    
-                    if (m_clients.contains(disconnectID)) {
-                        sendServerMessage(std::format("{} disconnected from the server", m_clients.at(disconnectID).m_player.nickname));
-
-                        std::erase_if(m_clients, [&](auto& pair) {
-                            return pair.second.getID() == disconnectID;
-                        });
-
-                        auto removePlayerPacket = new char[HEADER_SIZE + 4];
-                        removePlayerPacket[0] = Header::REMOVEPLAYER;
-
-                        *(uint32_t*)(removePlayerPacket + HEADER_SIZE) = disconnectID;
-
-                        broadcast(removePlayerPacket, HEADER_SIZE + 4);
-
-                        delete [] removePlayerPacket;
-                    }
-
-                    break;
-                }
-
-                case ENET_EVENT_TYPE_DISCONNECT_TIMEOUT: {
-                    auto disconnectID = (uint32_t)((uintptr_t)event.peer->data);
-
-                    printf("disconnecting timeout id: %u \n", disconnectID);
-
-                    if (m_clients.contains(disconnectID)) {
-                        sendServerMessage(std::format("{} disconnected from the server due timeout", m_clients.at(disconnectID).m_player.nickname));
-
-                        std::erase_if(m_clients, [&](auto& pair) {
-                            return pair.second.getID() == disconnectID;
-                        });
-
-                        auto removePlayerPacket = new char[HEADER_SIZE + 4];
-                        removePlayerPacket[0] = Header::REMOVEPLAYER;
-
-                        *(uint32_t*)(removePlayerPacket + HEADER_SIZE) = disconnectID;
-
-                        broadcast(removePlayerPacket, HEADER_SIZE + 4);
-
-                        delete [] removePlayerPacket;
-                    }
-
-                    break;
-                }
-
-                case ENET_EVENT_TYPE_RECEIVE: {
-                    if (m_clients.contains(id)) {
-                        m_clients[id].packetReceived(event.packet);
-                    }
-                    
-                    enet_packet_destroy(event.packet);
-                }
-
-                default: break;
-            }
-        }
+        const auto timeout = m_timer.getTimeUntilNextTick();
+        const int result = enet_host_service(m_server, &event, timeout);
+        if (result < 0) break;
+        if (result > 0) handleEvent(event);
     }
 
-    std::cout << "Stopping server..." << std::endl;
-
+    std::cerr << "ENet service failed, stopping server." << std::endl;
     enet_host_destroy(m_server);
     enet_deinitialize();
-
-    return 0;
+    return 1;
 }
 
-void Server::broadcastWithExclude(char* data, int size, uint32_t excludePeer) {
-    for (auto& [id, client] : m_clients) {
-        if (id != excludePeer) {
-            client.sendPacketTo(data, size);
+void Server::handleEvent(const ENetEvent& event) {
+    const auto id = event.peer->connectID;
+
+    switch (event.type) {
+        case ENET_EVENT_TYPE_CONNECT: {
+            if (!m_clients.contains(id)) {
+                event.peer->data = (void*)((uintptr_t)id);
+
+                m_clients.emplace(id, Client(event.peer));
+            }
+
+            break;
         }
+
+        case ENET_EVENT_TYPE_DISCONNECT:
+        case ENET_EVENT_TYPE_DISCONNECT_TIMEOUT: {
+            auto disconnected = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(event.peer->data));
+            m_clients.erase(disconnected);
+
+            const auto* player = m_level.findPlayer(disconnected);
+
+            if (!player) break;
+
+            const bool timeout = event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT;
+
+            sendServerMessage(std::format("{} disconnected from the server{}", player->getNickname(), timeout ? " due to timeout" : ""));
+
+            m_level.removePlayer(disconnected);
+
+            RemovePlayerPacket packet{ .id = disconnected };
+            broadcast(packet);
+
+            break;
+        }
+
+        case ENET_EVENT_TYPE_RECEIVE: {
+            if (m_clients.contains(id)) {
+                m_clients[id].packetReceived(event.packet);
+            }
+
+            enet_packet_destroy(event.packet);
+            break;
+        }
+
+        default: break;
     }
 }
 
@@ -170,4 +139,48 @@ void Server::disconnectPeer(ENetPeer* peer) {
         }
     }
     enet_peer_reset (peer);
+}
+
+void Server::onPlayerMoved(uint32_t id, Vector2 position) {
+    broadcast(MovePacket{ .id = id, .position = position }, false);
+}
+
+void Server::onBulletRemoved(uint32_t bulletId) {
+    broadcast(RemoveBulletPacket{ .bulletId = bulletId });
+}
+
+void Server::onWeaponAdded(uint32_t recipient, WeaponType type) {
+    m_clients.at(recipient).sendPacketTo(AddWeaponPacket{ .type = type });
+}
+
+void Server::onCollectibleChanged(Vector2 position, CollectibleType type) {
+    broadcast(UpdateCollectiblePacket{ .position = position, .type = type });
+}
+
+void Server::onScoreChanged(uint32_t killerId, uint32_t deadId, int score) {
+    broadcast(ScorePacket{ .killerId = killerId, .deadId = deadId, .score = score });
+}
+
+void Server::onHealthChanged(uint32_t id, int hp) {
+    broadcast(SetHpPacket{ .id = id, .hp = hp });
+}
+
+void Server::onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int damage) {
+    m_clients.at(recipient).sendPacketTo(DamagePacket{ .damageReceiver = damageReceiver, .damage = damage });
+}
+
+void Server::onRoundChanged(uint32_t winner) {
+    broadcast(RoundEndPacket{ .winner = winner });
+}
+
+void Server::onGrenadeAdded(uint32_t recipient, GrenadeType type) {
+    m_clients.at(recipient).sendPacketTo(AddGrenadeInventoryPacket{ .type = type });
+}
+
+void Server::onGrenadeRemoved(uint32_t grenadeId) {
+    broadcast(RemoveGrenadePacket{ .grenadeId = grenadeId });
+}
+
+void Server::onMessage(std::string message) {
+    sendServerMessage(message);
 }

@@ -9,12 +9,17 @@ public:
     Client() : Client(nullptr) {}
 
     void packetReceived(ENetPacket* packet);
-    int sendPacketTo(char* data, int size, bool reliable = true);
+
+    template<typename T>
+    int sendPacketTo(const T& packet, bool reliable = true) {
+        return sendBytes(&packet, sizeof(packet), reliable);
+    }
 
     uint32_t getID() { return m_peer->connectID; }
 
-    Player m_player;
 private:
+    int sendBytes(const void* data, size_t size, bool reliable);
+
     ENetPeer* m_peer;
     bool m_loggedIn;
 };

@@ -9,8 +9,6 @@
 #include <cmath>
 #include <iostream>
    
-#define PI 3.14159265358979323846f
-#define RAD2DEG (180.0f/PI)
 #define MAX_NAME_LEN 30
 
 constexpr std::array<int8_t, WEAPONS_COUNT> muzzlesOffset {
@@ -19,44 +17,25 @@ constexpr std::array<int8_t, WEAPONS_COUNT> muzzlesOffset {
     8,
 };
 
-Vector2 Vector2Add(Vector2 v1, Vector2 v2) {
-    Vector2 result = { v1.x + v2.x, v1.y + v2.y };
-
-    return result;
-}
-
-// https://github.com/raysan5/raylib/blob/432459a6f071496ccb2104bb38262aed5ca09006/src/raymath.h#L508
-Vector2 Vector2Rotate(Vector2 v, float angle) {
-    Vector2 result = { 0 };
-
-    float cosres = cosf(angle);
-    float sinres = sinf(angle);
-
-    result.x = v.x*cosres - v.y*sinres;
-    result.y = v.x*sinres + v.y*cosres;
-
-    return result;
-}
-
 void sendBullet(Bullet& bullet, float angle) {
     AddBulletPacket packet {
         .angle = angle,
-        .id = bullet.id,
-        .position = bullet.pos,
-        .velocity = bullet.velocity,
+        .id = bullet.getId(),
+        .position = bullet.getPos(),
+        .velocity = bullet.getVelocity(),
     };
 
     auto& srv = Server::get();
 
-    srv.broadcast((char*)&packet, sizeof(packet));
+    srv.broadcast(packet);
 }
 
 void Client::packetReceived(ENetPacket* packet) {
     Header header = static_cast<Header>(packet->data[0]);
 
-    // printf("New packet from %u with header %d \n", m_peer->connectID, header);
-
     auto& srv = Server::get();
+    auto& level = srv.getLevel();
+    const auto playerId = getID();
 
     if (!m_loggedIn) {
         if (header != AUTH) {
@@ -66,21 +45,21 @@ void Client::packetReceived(ENetPacket* packet) {
 
         LoginPacket* pack = reinterpret_cast<LoginPacket*>(packet->data);
 
-        auto& clients = srv.getClients();
+        const auto& players = level.getPlayers();
         
         auto hat = pack->hat;
 
         auto plrNick = pack->username;
 
-        auto contains = std::find_if(clients.begin(), clients.end(), [plrNick](const auto& pair) {
-            return pair.second.m_player.nickname == plrNick;
+        auto contains = std::find_if(players.begin(), players.end(), [plrNick](const auto& pair) {
+            return pair.second.getNickname() == plrNick;
         });
 
-        if (contains != clients.end()) {
+        if (contains != players.end()) {
             return; 
         }
 
-        auto& collectibles = srv.getLevel().getCollectibles();
+        auto& collectibles = level.getCollectibles();
 
         uLongf ogLvlSize = WORLD_SIZE * WORLD_SIZE;
         
@@ -91,10 +70,10 @@ void Client::packetReceived(ENetPacket* packet) {
         std::vector<Bytef> compressedBg(compressedBgSize);
 
         int res = compress(compressedData.data(), &compressed, 
-                        (const Bytef*)srv.getLevel().getWorld().data(), ogLvlSize);
+                        (const Bytef*)level.getWorld().data(), ogLvlSize);
 
         int resBg = compress(compressedBg.data(), &compressedBgSize, 
-                        (const Bytef*)srv.getLevel().getBackground().data(), ogLvlSize);
+                        (const Bytef*)level.getBackground().data(), ogLvlSize);
         
         compressedBg.resize(compressedBgSize);
         compressedData.resize(compressed);
@@ -102,9 +81,9 @@ void Client::packetReceived(ENetPacket* packet) {
         // TODO: Replace with struct or smth better :P
         auto lvlSize = 
             HEADER_SIZE +
-            sizeof(compressed) + 
+            sizeof(uint32_t) +
             compressed + 
-            sizeof(compressedBgSize) + 
+            sizeof(uint32_t) +
             compressedBgSize +
             sizeof(uint32_t) +
             collectibles.size() * (sizeof(float) * 2 + sizeof(CollectibleType));
@@ -128,69 +107,53 @@ void Client::packetReceived(ENetPacket* packet) {
         *(uint32_t*)(levelPacket + i) = collectibles.size();
         i += 4;
 
-        for (auto& coll : collectibles) {
+        for (const auto& coll : collectibles) {
             *(float*)(levelPacket + i) = coll.pos.x;
             i += 4;
             
             *(float*)(levelPacket + i) = coll.pos.y;
             i += 4;
 
-            *(CollectibleType*)(levelPacket + i) = coll.type;
+            *(CollectibleType*)(levelPacket + i) = coll.respawnTime > 0 ? CollectibleType::NONE : coll.type;
             i++;
         }
 
-        sendPacketTo(levelPacket, lvlSize);
+        sendBytes(levelPacket, lvlSize, true);
         
-        auto& pos = srv.getLevel().getRandomSpawn();
+        auto& pos = level.getRandomSpawn();
 
-        m_player = Player {
-            .x = pos.x, 
-            .y = pos.y, 
-            .hp = 100, 
-            .hat = hat
-        };
-        
-        m_player.nickname = pack->username;
+        auto& player = level.addPlayer(playerId);
+        player.setHat(hat);
+        player.setNickname(pack->username);
+
+        player.setPos(pos);
 
         AddPlayerPacket newPlayerPacket {
-            .peerId = m_peer->connectID,
+            .peerId = playerId,
             .position = pos,
             .hat = hat,
         };
         
-        std::copy(m_player.nickname.begin(), m_player.nickname.end(), newPlayerPacket.nickname);
+        const auto& nickname = player.getNickname();
+        std::copy(nickname.begin(), nickname.end(), newPlayerPacket.nickname);
         
-        srv.broadcast((char*)&newPlayerPacket, sizeof(newPlayerPacket), true);
+        srv.broadcast(newPlayerPacket);
 
-        // TODO: Replace with struct or smth better :P
-        auto clientsCount = clients.size();
-
-        // auto playerPacketSize = HEADER_SIZE + 
-        // sizeof(clientsCount) + (sizeof(float) * 2 + sizeof(uint16_t) + MAX_NAME_LEN + sizeof(uint8_t) * 4 + sizeof(uint32_t)) * (clientsCount - 1);
-        // auto playersPacket = new char[playerPacketSize];
-
-        // playersPacket[0] = Header::ADDALLPLAYERS;
-        // playersPacket[1] = (uint8_t)(clients.size() - 1);
-        // auto packetIndex = 2;
-
-        for (auto& [id, client] : clients) {
-            if (id != m_peer->connectID) {
+        for (const auto& [id, other] : players) {
+            if (id != playerId) {
                 AddPlayerPacket playerPacket {
                     .peerId = id,
-                    .position = {client.m_player.x, client.m_player.y},
-                    .hat =  client.m_player.hat,
-                    .isDied = client.m_player.isDied,
-                    .hp = client.m_player.hp,
-                    .currentWeapon = client.m_player.currentWeapon,
+                    .position = other.getPos(),
+                    .hat =  other.getHat(),
+                    .isDied = other.isDead(),
+                    .hp = other.getHp(),
+                    .currentWeapon = other.getCurrentWeapon(),
                 };
                 
-                std::copy(
-                    client.m_player.nickname.begin(), 
-                    client.m_player.nickname.end(), 
-                    playerPacket.nickname
-                );
+                const auto& otherName = other.getNickname();
+                std::copy(otherName.begin(), otherName.end(), playerPacket.nickname);
                 
-                sendPacketTo((char*)&playerPacket, sizeof(playerPacket), true);
+                sendPacketTo(playerPacket);
             } 
         }
 
@@ -200,10 +163,10 @@ void Client::packetReceived(ENetPacket* packet) {
 
         delete[] levelPacket;
     } else {
-        // Processing packets
+        auto& player = level.getPlayer(playerId);
         switch (header) {
             case Header::MOVE: {
-                if (!m_player.isDied) {
+                if (!player.isDead()) {
                     bool shouldExclude = true;
 
                     MovePacket* pack = reinterpret_cast<MovePacket*>(packet->data);
@@ -211,27 +174,24 @@ void Client::packetReceived(ENetPacket* packet) {
                     auto y = pack->position.y;
                     
                     if (x < 0 || x >= WORLD_SIZE || y >= WORLD_SIZE || y < 0) {
-                        auto& lvl = srv.getLevel();
-                        auto& pos = lvl.getRandomSpawn();
+                        auto& pos = level.getRandomSpawn();
 
-                        m_player.x = pos.x;
-                        m_player.y = pos.y;
+                        player.setPos(pos);
 
                         shouldExclude = false;
                     } else {
-                        m_player.x = x;
-                        m_player.y = y;
+                        player.setPos({x, y});
                     }
                     
                     MovePacket movePacket {
-                        .id = this->getID(),
-                        .position = Vector2 { m_player.x, m_player.y }
+                        .id = playerId,
+                        .position = player.getPos()
                     };
 
                     if (shouldExclude) {
-                        srv.broadcastWithExclude((char*)&movePacket, sizeof(movePacket), m_peer->connectID);
+                        srv.broadcastWithExclude(movePacket, playerId);
                     } else {
-                        srv.broadcast((char*)&movePacket, sizeof(movePacket), false);
+                        srv.broadcast(movePacket, false);
                     }
                 }
 
@@ -239,123 +199,74 @@ void Client::packetReceived(ENetPacket* packet) {
             }
 
             case Header::SHOOT: {
-                if (!m_player.isDied) {
-                    if (m_player.reload.at(m_player.currentWeapon) <= 0) {
+                if (!player.isDead()) {
+                    const auto weapon = player.getCurrentWeapon();
+                    if (player.getReload(weapon) <= 0) {
                         ShootPacket* pack = reinterpret_cast<ShootPacket*>(packet->data);
 
-                        auto angle = pack->angle;
-                        auto& level = srv.getLevel();
+                        const auto angle = pack->angle;
+                        const auto pos = player.getPos();
+                        const Vector2 center{pos.x + PLAYER_SIZE / 2, pos.y + PLAYER_SIZE / 2};
+                        const auto size = weaponsSize.at(weapon);
+                        const float offsetY = (cosf(angle) < 0 ? size.y : -size.y) / muzzlesOffset.at(weapon);
+                        const auto& wpn = weapons.at(weapon);
+                        std::uniform_real_distribution<float> spread(-0.1f, 0.1f);
+                        const int count = weapon == SHOTGUN ? 3 : 1;
 
-                        float cosA = cosf(angle);
-                        float sinA = sinf(angle);
-                        
-                        Vector2 gunPos = {
-                            m_player.x + PLAYER_SIZE / 2.0f,
-                            m_player.y + PLAYER_SIZE / 2.0f
-                        };
-
-                        const auto& size = weaponsSize.at(m_player.currentWeapon);
-
-                        bool flip = cosA < 0;
-
-                        Vector2 muzzleOffset = {
-                            size.x,
-                            -size.y / muzzlesOffset.at(m_player.currentWeapon)
-                        };
-
-                        if (flip)
-                            muzzleOffset.y *= -1;
-
-                        Vector2 gunWorld = Vector2Add(
-                            gunPos,
-                            Vector2Rotate(muzzleOffset, angle)
-                        );
-
-                        Weapon& wpn = weapons.at(m_player.currentWeapon);
-                        float angleDeg = angle * RAD2DEG;
-
-                        if (m_player.currentWeapon == SHOTGUN) {
-                            std::uniform_real_distribution<float> distr(-0.1f, 0.1f); 
-
-                            for (int i = 0; i < 3; i++) {
-                                auto angl = angle + distr(srv.getLevel().getGen());
-                                cosA = cosf(angl);
-                                sinA = sinf(angl);
-
-                                gunWorld = Vector2Add(
-                                    gunPos,
-                                    Vector2Rotate(muzzleOffset, angl)
-                                );
-
-                                Bullet bullet = Bullet {
-                                    gunWorld,   
-                                    {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed}, 
-                                    static_cast<uint32_t>(level.bulletSize()),
-                                    0,
-                                    wpn.lifeTime, 
-                                    m_peer->connectID,
-                                    m_player.currentWeapon
-                                };
-                                    
-                                level.addBullet(bullet);
-
-                                sendBullet(bullet, angl);
-                            }
-
-                            m_player.reload.at(m_player.currentWeapon) = wpn.reloadTime;
-                        } else {
-                            Bullet bullet = Bullet {
-                                gunWorld,   
-                                {cosf(angle) * wpn.bulletSpeed, sinf(angle) * wpn.bulletSpeed}, 
-                                static_cast<uint32_t>(level.bulletSize()),
-                                0,
-                                wpn.lifeTime, 
-                                m_peer->connectID,
-                                m_player.currentWeapon
+                        for (int i = 0; i < count; ++i) {
+                            const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
+                            const float cosA = cosf(shotAngle);
+                            const float sinA = sinf(shotAngle);
+                            const Vector2 origin{
+                                center.x + size.x * cosA - offsetY * sinA,
+                                center.y + size.x * sinA + offsetY * cosA
                             };
-                                
+                            Bullet bullet{
+                                origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
+                                level.nextBulletId(),
+                                0, wpn.lifeTime, playerId, weapon
+                            };
                             level.addBullet(bullet);
-
-                            sendBullet(bullet, angle);
-                            m_player.reload.at(m_player.currentWeapon) = wpn.reloadTime;
+                            sendBullet(bullet, shotAngle);
                         }
+                        player.setReload(weapon, wpn.reloadTime);
                     }
                 }
 
                 break;
             }
             case Header::UPDATEWEAPON: {
-                if (!m_player.isDied) {
+                if (!player.isDead()) {
                     UpdateWeaponPacket* pack = reinterpret_cast<UpdateWeaponPacket*>(packet->data);
 
                     auto index = pack->index;
 
-                    if (index >= m_player.inventory.size() || index >= WEAPONS_COUNT || m_player.currentWeapon == index) {
+                    if (index >= WEAPONS_COUNT || player.getCurrentWeapon() == index) {
                         return;
                     }
 
-                    if (m_player.inventory.at(index) == false) {
+                    if (player.hasWeapon(index) == false) {
                         for (int i = index; i < WEAPONS_COUNT; i++) {
-                            if (m_player.inventory.at(i)) {
+                            if (player.hasWeapon(i)) {
                                 index = (WeaponType) i;
                                 break;
                             }   
                         }
                     }
                     
-                    if (m_player.inventory.at(index) == false) {
+                    if (player.hasWeapon(index) == false) {
                         return;
                     }
-                    auto weaponSize = HEADER_SIZE + sizeof(uint8_t) + sizeof(m_peer->connectID);
+                    auto weaponSize = HEADER_SIZE + sizeof(uint8_t) + sizeof(playerId);
 
-                    m_player.currentWeapon = index;
+                    player.setCurrentWeapon(index);
                     
                     UpdateWeaponPacket updateWeapon {
-                        .id = getID(),
+                        .id = playerId,
                         .index = index,
                     };
 
-                    srv.broadcast((char*)&updateWeapon, sizeof(updateWeapon), false);
+                    srv.broadcast(updateWeapon);
                 }
 
                 break;
@@ -365,70 +276,76 @@ void Client::packetReceived(ENetPacket* packet) {
                 UpdateAnglePacket* pack = reinterpret_cast<UpdateAnglePacket*>(packet->data);
 
                 UpdateAnglePacket anglePacket {
-                    .id = getID(),
+                    .id = playerId,
                     .angle = pack->angle
                 };
                 
-                srv.broadcast((char*)&anglePacket, sizeof(anglePacket), false);
+                srv.broadcast(anglePacket, false);
 
                 break;
             }
             
             case Header::MESSAGE: {
                 MessagePacket* pack = reinterpret_cast<MessagePacket*>(packet->data);
-                srv.sendServerMessage(std::format("<{}> {}", m_player.nickname, pack->message));
+                srv.sendServerMessage(std::format("<{}> {}", player.getNickname(), pack->message));
 
                 break;
             }
 
             case Header::THROWGRENADE: {
-                if (!m_player.isDied && m_player.grenade != GRENADE_NONE) {
+                const auto grenadeType = player.getGrenade();
+                if (!player.isDead() && grenadeType != GRENADE_NONE) {
                     ThrowGrenadePacket* pack = reinterpret_cast<ThrowGrenadePacket*>(packet->data);
                     float angle = pack->angle;
 
-                    auto& level = srv.getLevel();
 
-                    auto& stats = grenades.at(m_player.grenade - 1);
+                    auto& stats = grenades.at(grenadeType - 1);
                     
-                    Grenade grenade = { 0 };
+                    Grenade grenade{};
                     std::uniform_real_distribution<float> distr(-0.1f, 0.1f); 
 
-                    angle += distr(srv.getLevel().getGen());
+                    angle += distr(level.getGen());
                     
-                    grenade.pos = {m_player.x + 0.5f, m_player.y + 0.5f};
-                    grenade.velocity = {stats.speed * cosf(angle), stats.speed * sinf(angle)};
-                    grenade.id = level.grenadesSize();
-                    grenade.grenadeId = m_player.grenade;
-                    grenade.lifeTime = stats.lifeTime;
-                    grenade.owner = m_peer->connectID;
+                    const auto pos = player.getPos();
+                    grenade.setPos({pos.x + 0.5f, pos.y + 0.5f});
+                    grenade.setVelocity({stats.speed * cosf(angle), stats.speed * sinf(angle)});
+                    grenade.setId(level.nextGrenadeId());
+                    grenade.setGrenadeId(grenadeType);
+                    grenade.setLifeTime(stats.lifeTime);
+                    grenade.setOwner(playerId);
                     
                     level.addGrenade(grenade);
 
-                    m_player.grenade = GRENADE_NONE;
+                    player.setGrenade(GRENADE_NONE);
                     
                     AddGrenadePacket grenadePacket {
                         .angle = angle,
-                        .id = grenade.id,
-                        .position = grenade.pos,
-                        .velocity = grenade.velocity
+                        .id = grenade.getId(),
+                        .position = grenade.getPos(),
+                        .velocity = grenade.getVelocity()
                     };
 
-                    auto& srv = Server::get();
 
-                    srv.broadcast((char*)&grenadePacket, sizeof(grenadePacket));
+                    srv.broadcast(grenadePacket);
                 }
                 
                 break;
             }
 
             case Header::REVIVE: {
-                auto& pos = srv.getLevel().getRandomSpawn();
+                if (!player.isDead()) break;
+
+                const auto pos = level.getRandomSpawn();
+                player.setPos(pos);
+                player.setHp(100);
+                player.setDead(false);
+
                 RevivePacket revivePacket {
-                    .id = getID(),
+                    .id = playerId,
                     .position = pos
                 };
 
-                srv.broadcast((char*)&revivePacket, sizeof(revivePacket));
+                srv.broadcast(revivePacket);
 
                 break;
             }
@@ -439,8 +356,12 @@ void Client::packetReceived(ENetPacket* packet) {
     }
 }
 
-int Client::sendPacketTo(char* data, int size, bool reliable) {
-    auto enetPacket = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT);
+int Client::sendBytes(const void* data, size_t size, bool reliable) {
+    auto enetPacket = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
 
-    return enet_peer_send(m_peer, 0, enetPacket) == 0;
+    if (!enetPacket) return 0;
+    if (enet_peer_send(m_peer, reliable ? 0 : 1, enetPacket) == 0) return 1;
+
+    enet_packet_destroy(enetPacket);
+    return 0;
 }

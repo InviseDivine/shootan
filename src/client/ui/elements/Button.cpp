@@ -5,7 +5,7 @@
 namespace Gui {
 
 void Button::draw() {
-    if (CheckCollisionPointRec(GetMousePosition(), m_bounds)) {
+    if (m_scene && CheckCollisionPointRec(GetMousePosition(), m_bounds)) {
         m_scene->cursorOnButton(this);
     }
 

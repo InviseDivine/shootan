@@ -3,64 +3,51 @@
 #include "Types.hpp"
 #include <cstdint>
 #include <raylib.h>
+#include <raymath.h>
 #include <unordered_map>
-#include <Level.hpp>
+#include <ClientLevel.hpp>
 #include <ui/Scene.hpp>
 #include <stack>
 #include <variant>
 
 class Game {
 public:
-    Game() : m_timer(TICKS), m_scene(nullptr) {}
+    Game() : m_timer(TICKS), m_scene(nullptr) { m_level.addPlayer(m_myId); }
 
     static inline Game& get() {
         static Game inst;
         return inst;
     }
 
-    // TODO: Move the whole funcs to class Level
-    void addPlayer(uint32_t id, Player player) { m_players.emplace(id, player); }
     void updatePlayerPos(uint32_t id, float x, float y) {
-        if (m_players.contains(id)) {
-            m_players.at(id).x = x;
-            m_players.at(id).y = y;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setPos({x, y});
         }
     }
-    void removePlayer(uint32_t id) {
-        if (m_players.contains(id)) {
-            m_players.erase(id); 
-        }
-    }
-    
-    void setMyId(uint32_t id) { m_myId = id; }
+    void setMyId(uint32_t id);
     uint32_t getMyId() { return m_myId; }
-    Player& getPlayer() { return m_player; }
-    void setMyWeapon(WeaponType weaponID) { 
-        m_player.currentWeapon = weaponID;
-    }
-    void addWeapon(WeaponType weaponID) { m_player.inventory.at(weaponID) = true; }
+    Player& getPlayer() { return m_level.getPlayer(m_myId); }
+    void addWeapon(WeaponType weaponID) { getPlayer().setWeaponOwned(weaponID, true); }
     
-    std::unordered_map<uint32_t, Player>& getPlayers() { return m_players; }
-    Level& getLevel() { return m_level; }
+    ClientLevel& getLevel() { return m_level; }
     
     void setLoaded(bool loaded) { m_loaded = loaded; }
     void init();
 
-    void sendMovePacket();
     
     void setScore(uint32_t id, uint32_t score) {
-        if (m_players.contains(id)) {
-            m_players.at(id).score = score;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setScore(score);
         }
     }
     void setHp(uint32_t id, int hp) { 
-        if (m_players.contains(id)) {
-            m_players.at(id).hp = hp;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setHp(hp);
         }
     }
     void setAngle(uint32_t id, float angle) { 
-        if (m_players.contains(id)) {
-            m_players.at(id).angle = angle; 
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setAngle(angle);
         } 
     }
 
@@ -78,14 +65,13 @@ public:
     void clearScene() { m_cleanScene = true; }
     void pushScene(std::shared_ptr<Scene> scene) {  m_scene = scene; };
 
-    void startMpThread(std::string srv);
+    void connectToServer(std::string srv);
 
     void cleanup();
 
     void addNotification(int score);
     void addNotification(uint32_t id, int damage);
 
-    void setMyHp(int hp);
     
     void setEnd(bool end, uint32_t id);
 
@@ -99,21 +85,22 @@ public:
     Vector2 getCursorPos() { return m_cursorPos; }
 
     void setDied(uint32_t id, bool died) { 
-        if (m_players.contains(id)) {
-            m_players.at(id).isDied = died;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setDead(died);
         }
     }
     void setMyDied(bool died) {
-        m_player.isDied = died; 
+        auto& player = getPlayer();
+        player.setDead(died);
 
         if (died) {
             m_alpha = 255;
             m_died = true;
             m_diedTicks = 200.f;
 
-            m_player.hp = 0;
+            player.setHp(0);
         } else {
-            m_player.hp = 100;
+            player.setHp(100);
         }
     }
 
@@ -123,7 +110,6 @@ public:
     Vector2 getLeftStickAxis ()  const;
 
 private:
-    float m_coyotTime = 120.f;
     std::array<bool, MovementType::COUNT> m_type;
 
     // MovementType m_type = MovementType::NONE;
@@ -133,11 +119,12 @@ private:
     std::shared_ptr<Scene> m_scene;
 
     Timer m_timer;
+    int m_ticksSinceMove{};
     
     Camera2D m_camera;
     Vector2 m_cameraPos;
 
-    Level m_level;
+    ClientLevel m_level;
 
     // Controls
     Vector2 m_cursorPos;
@@ -146,7 +133,6 @@ private:
 
     bool m_paused;
 
-    Vector2 m_worldMousePos;
     // Editor
     Block m_currentBlock = Block::GRASS;
     bool m_loaded;
@@ -183,10 +169,8 @@ private:
     }
 
     // Multiplayer
-    uint32_t m_myId;
+    uint32_t m_myId = 0;
 
-    Player m_player;
-    std::unordered_map<uint32_t, Player> m_players;
 
     bool m_end;
     
@@ -212,9 +196,10 @@ private:
     void update();
     void render();
 
-    void updateMovement();
     
     void drawScore();
 
     void detectInput();
+    void updateKeyboardInput();
+    void updateGamepadInput();
 };
