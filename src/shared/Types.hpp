@@ -5,10 +5,11 @@
 #include <array>
 #include <vector>
 
-#define HEADER_SIZE 1
-#define WORLD_SIZE 128
-#define TICKS 60
-#define PLAYER_SIZE 1.f
+constexpr int   HEADER_SIZE =     1;
+constexpr int   WORLD_SIZE  =   128;
+constexpr int   TICKS       =    60;
+constexpr float PLAYER_SIZE =   1.f;
+constexpr float zoom        = 0.06f;
 
 #include <fix_win32_compatibility.h>
 #if defined (SHOOTAN_CLIENT)
@@ -123,8 +124,6 @@ struct Collectible {
 
     float respawnTime;
 
-    float newY;
-
     bool isSent;
 };
 
@@ -160,6 +159,7 @@ enum MovementType : uint8_t {
     UP,
     DOWN,
     JUMP,
+    FIRE,
 
     COUNT
 };
@@ -176,6 +176,12 @@ enum InputType {
     GAMEPAD,
     TOUCH
 };
+
+constexpr std::array<Vector2, WEAPONS_COUNT> weaponsSize {{
+    {1.2f, 0.72f},  // PISTOL
+    {1.44f, 0.48f},  // SHOTGUN
+    {1.92f, 0.48f}, // SNIPER_RIFLE
+}};
 
 struct Packet {};
 

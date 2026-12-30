@@ -227,6 +227,7 @@ void Game::init() {
     SetConfigFlags(FLAG_WINDOW_ALWAYS_RUN);
 
     InitWindow(1280, 720, "Shootan");
+    InitAudioDevice();
     
     // Parsing settings
     std::ifstream config("config.txt");
@@ -267,7 +268,7 @@ void Game::init() {
         configWrite.close();
     }
 
-    SetTargetFPS(GetMonitorRefreshRate(0));
+    SetTargetFPS(60);
 #ifdef __linux__
     if(getenv("SteamDeck")) ToggleFullscreen();
 #endif
@@ -383,6 +384,7 @@ void Game::init() {
     }
 
     mp.disconnect();
+    CloseAudioDevice();
     CloseWindow();
 }
 
@@ -424,7 +426,7 @@ void Game::update() {
 
     m_camera.zoom = fmaxf(zoomWidth, zoomHeight);
 
-    Vector2 worldMousePos =  GetScreenToWorld2D(m_cursorPos, m_camera);
+    const Vector2 worldMousePos = GetScreenToWorld2D(m_cursorPos, m_camera);
     static Vector2 zoom = { 0 };
 
     // TODO: Add up and down zoom
@@ -532,20 +534,8 @@ void Game::update() {
                 m_type.at(MovementType::JUMP) = true;
             }
 
-            // TODO: Rewrite gun angle
             if (rightTrigger > 0) {
-                Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
-
-                float angle = atan2f(direction.y, direction.x);
-
-                // NOTE: Client packet smaller than packet that server send
-                ShootPacket bulletPacket {
-                    .angle = angle
-                };
-
-                mp.sendPacket((char*)&bulletPacket, sizeof(bulletPacket), true);
-
-                localPlayer.setReload(weapon, weapons.at(weapon).reloadTime);
+                m_type.at(MovementType::FIRE) = true;
             }
 
             if (leftStick.y > 0.5f) {
@@ -604,17 +594,8 @@ void Game::update() {
                 }
             }
 
-            // TODO: Rewrite gun angle
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {  
-                Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
-                float angle = atan2f(direction.y, direction.x);
-
-                ShootPacket updatePacket {
-                    .angle = angle
-                };
-                mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
-
-                localPlayer.setReload(weapon, weapons.at(weapon).reloadTime);
+                m_type.at(MovementType::FIRE) = true;
             }
 
             if (IsKeyDown(KEY_SPACE)) {
@@ -649,6 +630,13 @@ void Game::update() {
 
                 localPlayer.setGrenade(GRENADE_NONE);
             }   
+        }
+
+        if (m_type.at(MovementType::FIRE) && !dead) {
+            const auto direction = Vector2Subtract(worldMousePos, gunPos);
+            ShootPacket packet{.angle = atan2f(direction.y, direction.x)};
+            mp.sendPacket((char*)&packet, sizeof(packet), true);
+            localPlayer.setReload(weapon, weapons.at(weapon).reloadTime);
         }
 
         float wheel = GetMouseWheelMove();
@@ -1103,7 +1091,7 @@ void Game::updateEditor() {
         
         static int ticksBlocks = 0;
 
-        if (!IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && prevRight && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks == 0) {
+        if (!IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && prevRight && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks <= 0) {
             if (const auto block = m_level.GetBlock(worldMousei.x, worldMousei.y)) {
                 addElement(StackElement {.removed = true, .type = (Block)block, .position = worldMousei});
                 m_level.setBlock(AIR, worldMousei.x, worldMousei.y);
@@ -1119,7 +1107,7 @@ void Game::updateEditor() {
             }
         }
 
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && prevLeft && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks == 0) {
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && prevLeft && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks <= 0) {
             if (m_spawn) {
                 m_level.setSpawnpoint({worldMousei.x, worldMousei.y});
                 addElement(StackElement {.removed = false, .type = Block::BLOCKS_COUNT, .position = worldMousei});
@@ -1216,7 +1204,7 @@ void Game::updateEditor() {
 
         if (ticksRight <= 0) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
-                ticksRight = 7;
+                ticksRight = 7 * std::ceil(GetFPS() / 60.f);
                 prevRight = true;
             }
         } else {
@@ -1230,7 +1218,7 @@ void Game::updateEditor() {
 
         if (ticksLeft <= 0) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                ticksLeft = 7;
+                ticksLeft = 7 * std::ceil(GetFPS() / 60.f);
                 prevLeft = true;
             }
         } else {
@@ -1243,7 +1231,7 @@ void Game::updateEditor() {
         }
 
         if (m_blocks) {
-            ticksBlocks = 6;
+            ticksBlocks = 6 * std::ceil(GetFPS() / 60.f);
         } else if (ticksBlocks > 0) {
             ticksBlocks--;
         }

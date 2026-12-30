@@ -1,9 +1,7 @@
 #include <ResourceManager.hpp>
 
-float const zoom = 0.06f;
-
 // public
-const Vector2 ResourceManager::getHatPos(Hat hat) {
+Vector2 ResourceManager::getHatPos(Hat hat) const {
     switch (hat) {
         case WIZARD_HAT: return {0, -8};
         case LUFFY_HAT: return {0, -6};
@@ -12,7 +10,7 @@ const Vector2 ResourceManager::getHatPos(Hat hat) {
     }
 }
 
-const Sprite ResourceManager::getHatSprite(Hat hat) {
+Sprite ResourceManager::getHatSprite(Hat hat) const {
     switch (hat) {
         case WIZARD_HAT: return WIZARD_HAT_SPRITE;
         case LUFFY_HAT: return LUFFY_HAT_SPRITE;
@@ -24,11 +22,30 @@ const Sprite ResourceManager::getHatSprite(Hat hat) {
 void ResourceManager::init() {
     m_spritesheet = LoadTexture("assets/spritesheet.png");
     m_blocks = LoadTexture("assets/blocks.png");
+    m_grenadeEffect = LoadTexture("assets/grenadeEffect.png");
+    // loadSound("assets/click.ogg");
+    // loadSound("assets/select.ogg");
     SetTextureFilter(m_blocks, TEXTURE_FILTER_POINT);
     SetTextureWrap(m_blocks, TEXTURE_WRAP_CLAMP);   
 }
 
-const Vector2 ResourceManager::getSpriteSize(Sprite index) {
+void ResourceManager::loadSound(std::string path) {
+    const char* cPath = path.c_str();
+    if (FileExists(cPath)) {
+        auto sound = LoadSound(cPath);
+        SetSoundVolume(sound, 0.6f);
+        m_sounds.emplace(GetFileName(cPath), sound);
+    }
+}
+
+Sound& ResourceManager::getSound(std::string name) {
+    return m_sounds.at(name);
+}
+void ResourceManager::playSound(std::string name) {
+    PlaySound(getSound(name));
+}
+
+Vector2 ResourceManager::getSpriteSize(Sprite index) const {
     const auto src = getSrc(index);
     return {src.width, src.height};
 }
@@ -52,7 +69,7 @@ void ResourceManager::drawWeaponPlayer(WeaponType weapon, float rotation, Vector
             auto src = getSrc(PISTOL_SPRITE);
 
             Vector2 size = {src.width * zoom, src.height * zoom};
-            Vector2 halfSize = { size.x / 2, size.y / 2};
+            Vector2 halfSize = {size.x / 2, size.y / 2};
             Vector2 playerCenter = {pos.x + 0.5f, pos.y + 0.5f};
 
             src.height *= texFlip;
@@ -143,7 +160,7 @@ void ResourceManager::drawCollectible(CollectibleType index, Vector2 pos, Color 
     }
 }
 
-const Sprite ResourceManager::getWeaponSprite(WeaponType weapon) {
+Sprite ResourceManager::getWeaponSprite(WeaponType weapon) const {
     switch (weapon) {
         case GUN: return PISTOL_SPRITE;
         case SHOTGUN: return SHOTGUN_SPRITE;
@@ -158,7 +175,7 @@ void ResourceManager::drawSpriteFromSheet(Sprite index, Rectangle dest, Vector2 
 }
 
 // private
-Rectangle ResourceManager::getSrc(Sprite index, bool flip) {
+Rectangle ResourceManager::getSrc(Sprite index, bool flip) const {
     if (index < SPRITES_COUNT) {
         auto src = m_texturesSrc.at(index);
 

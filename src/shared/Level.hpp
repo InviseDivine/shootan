@@ -6,6 +6,7 @@
 #include <Player.hpp>
 #include <unordered_map>
 #include <random>
+#include <optional>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -50,7 +51,7 @@ public:
     bool containsSpawnpoint(Vector2 pos) const;
     void removeSpawnpoint(Vector2 pos);
     void removeBullet(uint32_t id);
-    void removeGrenade(uint32_t id);
+    std::optional<Vector2> removeGrenade(uint32_t id);
 
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE>& getWorld() { return m_world; }
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE>& getBackground() { return m_background; }

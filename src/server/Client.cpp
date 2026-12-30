@@ -9,15 +9,13 @@
 #include <cmath>
 #include <iostream>
    
-#define PI 3.14159265358979323846f
-#define RAD2DEG (180.0f/PI)
 #define MAX_NAME_LEN 30
 
-std::array<Vector2, WEAPONS_COUNT> weaponsSize {{
-    {1.2f, 0.72f},  // PISTOL
-    {1.44f, 0.48f},  // SHOTGUN
-    {1.92f, 0.48f}, // SNIPER_RIFLE
-}};
+constexpr std::array<int8_t, WEAPONS_COUNT> muzzlesOffset {
+    4,
+    4,
+    8,
+};
 
 void sendBullet(Bullet& bullet, float angle) {
     AddBulletPacket packet {
@@ -206,63 +204,32 @@ void Client::packetReceived(ENetPacket* packet) {
                     if (player.getReload(weapon) <= 0) {
                         ShootPacket* pack = reinterpret_cast<ShootPacket*>(packet->data);
 
-                        auto angle = pack->angle;
-
+                        const auto angle = pack->angle;
                         const auto pos = player.getPos();
-                        Vector2 gunPos = {weaponsSize.at(weapon).x, 0};
-
-                        float cosA = cosf(angle);
-                        float sinA = sinf(angle);
-
-                        Vector2 gunWorld = {
-                            gunPos.x * cosA - gunPos.y * sinA,
-                            gunPos.x * sinA + gunPos.y * cosA
-                        };
-
-                        const Vector2 origin{gunWorld.x + 0.2f + pos.x, gunWorld.y + pos.y + 0.3f};
+                        const Vector2 center{pos.x + PLAYER_SIZE / 2, pos.y + PLAYER_SIZE / 2};
+                        const auto size = weaponsSize.at(weapon);
+                        const float offsetY = (cosf(angle) < 0 ? size.y : -size.y) / muzzlesOffset.at(weapon);
                         const auto& wpn = weapons.at(weapon);
-                        float angleDeg = angle * RAD2DEG;
+                        std::uniform_real_distribution<float> spread(-0.1f, 0.1f);
+                        const int count = weapon == SHOTGUN ? 3 : 1;
 
-                        int flip = !(angleDeg >= -90 && angleDeg < 90) ? -1 : 1;
-                        if (weapon == SHOTGUN) {
-                            std::uniform_real_distribution<float> distr(-0.1f, 0.1f); 
-
-                            auto& gen = level.getGen();
-                            for (int i = 0; i < 3; i++) {
-                                auto angl = angle + distr(gen);
-                                cosA = cosf(angl);
-                                sinA = sinf(angl);
-
-                                Bullet bullet{
-                                    origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
-                                    static_cast<uint32_t>(level.bulletSize()),
-                                    0,
-                                    wpn.lifeTime, 
-                                    playerId,
-                                    weapon
-                                };
-                                    
-                                level.addBullet(bullet);
-
-                                sendBullet(bullet, angl);
-                            }
-
-                            player.setReload(weapon, wpn.reloadTime);
-                        } else {
-                            Bullet bullet{
-                                origin, {cosf(angle) * wpn.bulletSpeed, sinf(angle) * wpn.bulletSpeed},
-                                static_cast<uint32_t>(level.bulletSize()),
-                                0,
-                                wpn.lifeTime, 
-                                playerId,
-                                weapon
+                        for (int i = 0; i < count; ++i) {
+                            const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
+                            const float cosA = cosf(shotAngle);
+                            const float sinA = sinf(shotAngle);
+                            const Vector2 origin{
+                                center.x + size.x * cosA - offsetY * sinA,
+                                center.y + size.x * sinA + offsetY * cosA
                             };
-                                
+                            Bullet bullet{
+                                origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
+                                static_cast<uint32_t>(level.bulletSize()),
+                                0, wpn.lifeTime, playerId, weapon
+                            };
                             level.addBullet(bullet);
-
-                            sendBullet(bullet, angle);
-                            player.setReload(weapon, wpn.reloadTime);
+                            sendBullet(bullet, shotAngle);
                         }
+                        player.setReload(weapon, wpn.reloadTime);
                     }
                 }
 

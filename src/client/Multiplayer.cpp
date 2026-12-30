@@ -345,7 +345,9 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::REMOVEGRENADE: {
             RemoveGrenadePacket* pack = reinterpret_cast<RemoveGrenadePacket*>(packet->data);
-            level.removeGrenade(pack->grenadeId);
+            if (const auto pos = level.removeGrenade(pack->grenadeId)) {
+                level.showExplosion(*pos);
+            }
             break;
         }
 

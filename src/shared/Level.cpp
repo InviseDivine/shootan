@@ -123,7 +123,7 @@ bool Level::loadFromPacket(const uint8_t* bytes, size_t length) {
         auto type = *bytes;
         bytes++;
         if (!std::isfinite(x) || !std::isfinite(y) || type >= COLLECTIBLIES_COUNT) return false;
-        items.push_back({{x, y}, (CollectibleType) type, 0, y});
+        items.push_back({{x, y}, (CollectibleType) type, 0, false});
     }
 
     std::copy(decompressedData.begin(), decompressedData.end(), m_world.begin());
@@ -147,7 +147,6 @@ bool Level::containsCollectible(Vector2 pos) const {
 }
 
 void Level::addCollectible(Collectible coll) {
-    coll.newY = coll.pos.y;
     m_collectibles.push_back(coll);
 }
 
@@ -176,8 +175,13 @@ void Level::removeBullet(uint32_t id) {
     std::erase_if(m_bullets, [id](const Bullet& bullet) { return bullet.getId() == id; });
 }
 
-void Level::removeGrenade(uint32_t id) {
-    std::erase_if(m_grenades, [id](const Grenade& grenade) { return grenade.getId() == id; });
+std::optional<Vector2> Level::removeGrenade(uint32_t id) {
+    const auto it = std::ranges::find(m_grenades, id, &Grenade::getId);
+    if (it == m_grenades.end()) return std::nullopt;
+
+    const auto pos = it->getPos();
+    m_grenades.erase(it);
+    return pos;
 }
 
 void Level::updatePrediction() {
@@ -452,35 +456,52 @@ Vector2 Level::clipMovement(Rectangle box, Vector2 delta) const {
 }
 
 bool Level::read(const std::string& filepath) {
-    std::ifstream world(filepath, std::ios::binary);
+    std::ifstream world(filepath, std::ios::binary | std::ios::ate);
+    if (!world) return false;
+    const std::streamoff fileSize = world.tellg();
+    world.seekg(0);
 
-    if (world) {
-        world.read(reinterpret_cast<char*>(m_world.data()), WORLD_SIZE * WORLD_SIZE);
-        world.read(reinterpret_cast<char*>(m_background.data()), WORLD_SIZE * WORLD_SIZE); 
+    decltype(m_world) blocks;
+    decltype(m_background) background;
+    world.read(reinterpret_cast<char*>(blocks.data()), blocks.size());
+    world.read(reinterpret_cast<char*>(background.data()), background.size());
 
-        uint32_t collSize = 0;
+    uint32_t count;
+    if (!world.read(reinterpret_cast<char*>(&count), sizeof(count))) return false;
+    const std::streamoff start = world.tellg();
 
-        world.read(reinterpret_cast<char*>(&collSize), sizeof(collSize));
-
-        m_collectibles.resize(collSize);
-
-        world.read(reinterpret_cast<char*>(m_collectibles.data()), collSize * sizeof(Collectible));
-
-        uint32_t spawnpointSize = 0;
-
-        world.read(reinterpret_cast<char*>(&spawnpointSize), sizeof(spawnpointSize));
-
-        m_respawnPoints.resize(spawnpointSize);
-
-        world.read(reinterpret_cast<char*>(m_respawnPoints.data()), spawnpointSize * sizeof(Vector2));
-        world.close();
-
-        for (auto& coll : m_collectibles) {
-            coll.newY = coll.pos.y;
-        }
+    // Older maps stored an extra float (newY) before isSent.
+    uint32_t spawnCount;
+    size_t stride = sizeof(Collectible);
+    for (;; stride += sizeof(float)) {
+        const auto offset = start + std::streamoff(count * stride);
+        if (offset > fileSize || stride > sizeof(Collectible) + sizeof(float)) return false;
+        world.seekg(offset);
+        if (!world.read(reinterpret_cast<char*>(&spawnCount), sizeof(spawnCount))) return false;
+        if (fileSize - offset == std::streamoff(sizeof(spawnCount) + spawnCount * sizeof(Vector2))) break;
     }
 
-    return world.good();
+    std::vector<Vector2> spawns(spawnCount);
+    world.read(reinterpret_cast<char*>(spawns.data()), spawns.size() * sizeof(Vector2));
+    world.seekg(start);
+    std::vector<Collectible> items(count);
+    if (stride == sizeof(Collectible)) {
+        world.read(reinterpret_cast<char*>(items.data()), items.size() * sizeof(Collectible));
+    } else {
+        for (auto& item : items) {
+            world.read(reinterpret_cast<char*>(&item), offsetof(Collectible, isSent));
+            world.ignore(sizeof(float));
+            world.read(reinterpret_cast<char*>(&item.isSent), sizeof(bool));
+            world.ignore(sizeof(Collectible) - offsetof(Collectible, isSent) - sizeof(bool));
+        }
+    }
+    if (!world) return false;
+
+    m_world = blocks;
+    m_background = background;
+    m_collectibles.swap(items);
+    m_respawnPoints.swap(spawns);
+    return true;
 }
 
 bool Level::write(const std::string& filepath) const {

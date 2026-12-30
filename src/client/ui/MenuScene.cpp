@@ -72,6 +72,9 @@ void MenuScene::textEdited(Gui::Textbox* textbox, std::string str) {
         return;
     }
 }
+
+void MenuScene::cursorOnButton(Gui::Button*) {}
+
 void MenuScene::buttonClicked(Gui::Button* button) {
     auto& game = Game::get();
 
