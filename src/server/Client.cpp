@@ -333,7 +333,13 @@ void Client::packetReceived(ENetPacket* packet) {
             }
 
             case Header::REVIVE: {
-                auto& pos = level.getRandomSpawn();
+                if (!player.isDead()) break;
+
+                const auto pos = level.getRandomSpawn();
+                player.setPos(pos);
+                player.setHp(100);
+                player.setDead(false);
+
                 RevivePacket revivePacket {
                     .id = playerId,
                     .position = pos
