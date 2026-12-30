@@ -46,4 +46,5 @@ private:
     std::unordered_map<uint32_t, Client> m_clients;
 
     int update();
+    void handleEvent(const ENetEvent& event);
 };
