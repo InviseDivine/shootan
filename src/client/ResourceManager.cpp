@@ -41,6 +41,7 @@ void ResourceManager::loadSound(std::string path) {
 Sound& ResourceManager::getSound(std::string name) {
     return m_sounds.at(name);
 }
+
 void ResourceManager::playSound(std::string name) {
     PlaySound(getSound(name));
 }

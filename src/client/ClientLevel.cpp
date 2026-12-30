@@ -52,6 +52,7 @@ void ClientLevel::render() {
     }
     
     const float offset = 0.12f * (1.f - std::cos(static_cast<float>(GetTime())));
+    
     for (const auto& coll : m_collectibles) {
         rm.drawCollectible(coll.type, {coll.pos.x, coll.pos.y + offset}, WHITE);
     }
@@ -64,19 +65,22 @@ void ClientLevel::render() {
     const double now = GetTime();
     constexpr double frameTime = 3.0 / TICKS;
     constexpr float size = 64.f * zoom;
+
     std::erase_if(m_explosions, [now](const auto& effect) {
         return now - effect.second >= 5 * frameTime;
     });
+    
     const auto texture = rm.getGrenadeEffect();
+    
     for (const auto& [pos, start] : m_explosions) {
         const int frame = static_cast<int>((now - start) / frameTime);
-        DrawTexturePro(texture, {32.f * frame, 0, 32, 32}, {pos.x, pos.y, size, size},
-                       {size / 2, size / 2}, 0.f, WHITE);
+        DrawTexturePro(texture, {32.f * frame, 0, 32, 32}, {pos.x, pos.y, size, size}, {size / 2, size / 2}, 0.f, WHITE);
     }
 
     if (game.getEditor()) {
         for (const auto& coll : m_collectibles) {
             const auto pos = coll.pos;
+
             if (ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
                 DrawRectangleLinesEx({pos.x, pos.y, 1.f, 1.f}, 0.2f, MAROON);
             }
