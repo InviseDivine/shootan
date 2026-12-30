@@ -41,15 +41,14 @@ void Server::sendServerMessage(std::string msg) {
 
     std::copy(msg.begin(), msg.end(), broadcastMessage.message);
             
-    broadcast((char*)&broadcastMessage, sizeof(broadcastMessage));
+    broadcast(broadcastMessage);
     std::cout << msg << std::endl;
 }
 
-void Server::broadcast(char* data, int size, bool reliable) {
-    uint32_t flag = (reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT);
-    auto enetPacket = enet_packet_create(data, size, flag);
+void Server::broadcastBytes(const void* data, size_t size, bool reliable) {
+    auto enetPacket = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
 
-    enet_host_broadcast(m_server, static_cast<uint8_t>(0), enetPacket);
+    if (enetPacket) enet_host_broadcast(m_server, reliable ? 0 : 1, enetPacket);
 }
 
 // private
@@ -105,7 +104,7 @@ void Server::handleEvent(const ENetEvent& event) {
             m_level.removePlayer(disconnected);
 
             RemovePlayerPacket packet{ .id = disconnected };
-            broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+            broadcast(packet);
 
             break;
         }
@@ -120,14 +119,6 @@ void Server::handleEvent(const ENetEvent& event) {
         }
 
         default: break;
-    }
-}
-
-void Server::broadcastWithExclude(char* data, int size, uint32_t excludePeer) {
-    for (auto& [id, client] : m_clients) {
-        if (id != excludePeer) {
-            client.sendPacketTo(data, size);
-        }
     }
 }
 
@@ -151,53 +142,43 @@ void Server::disconnectPeer(ENetPeer* peer) {
 }
 
 void Server::onPlayerMoved(uint32_t id, Vector2 position) {
-    MovePacket packet{ .id = id, .position = position };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(MovePacket{ .id = id, .position = position }, false);
 }
 
 void Server::onBulletRemoved(uint32_t bulletId) {
-    RemoveBulletPacket packet{ .bulletId = bulletId };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(RemoveBulletPacket{ .bulletId = bulletId });
 }
 
 void Server::onWeaponAdded(uint32_t recipient, WeaponType type) {
-    AddWeaponPacket packet{ .type = type };
-    m_clients.at(recipient).sendPacketTo(reinterpret_cast<char*>(&packet), sizeof(packet));
+    m_clients.at(recipient).sendPacketTo(AddWeaponPacket{ .type = type });
 }
 
 void Server::onCollectibleChanged(Vector2 position, CollectibleType type) {
-    UpdateCollectiblePacket packet{ .position = position, .type = type };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(UpdateCollectiblePacket{ .position = position, .type = type });
 }
 
 void Server::onScoreChanged(uint32_t killerId, uint32_t deadId, int score) {
-    ScorePacket packet{ .killerId = killerId, .deadId = deadId, .score = score };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(ScorePacket{ .killerId = killerId, .deadId = deadId, .score = score });
 }
 
 void Server::onHealthChanged(uint32_t id, int hp) {
-    SetHpPacket packet{ .id = id, .hp = hp };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(SetHpPacket{ .id = id, .hp = hp });
 }
 
 void Server::onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int damage) {
-    DamagePacket packet{ .damageReceiver = damageReceiver, .damage = damage };
-    m_clients.at(recipient).sendPacketTo(reinterpret_cast<char*>(&packet), sizeof(packet));
+    m_clients.at(recipient).sendPacketTo(DamagePacket{ .damageReceiver = damageReceiver, .damage = damage });
 }
 
 void Server::onRoundChanged(uint32_t winner) {
-    RoundEndPacket packet{ .winner = winner };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(RoundEndPacket{ .winner = winner });
 }
 
 void Server::onGrenadeAdded(uint32_t recipient, GrenadeType type) {
-    AddGrenadeInventoryPacket packet{ .type = type };
-    m_clients.at(recipient).sendPacketTo(reinterpret_cast<char*>(&packet), sizeof(packet));
+    m_clients.at(recipient).sendPacketTo(AddGrenadeInventoryPacket{ .type = type });
 }
 
 void Server::onGrenadeRemoved(uint32_t grenadeId) {
-    RemoveGrenadePacket packet{ .grenadeId = grenadeId };
-    broadcast(reinterpret_cast<char*>(&packet), sizeof(packet));
+    broadcast(RemoveGrenadePacket{ .grenadeId = grenadeId });
 }
 
 void Server::onMessage(std::string message) {

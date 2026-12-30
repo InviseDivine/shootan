@@ -27,7 +27,7 @@ void sendBullet(Bullet& bullet, float angle) {
 
     auto& srv = Server::get();
 
-    srv.broadcast((char*)&packet, sizeof(packet));
+    srv.broadcast(packet);
 }
 
 void Client::packetReceived(ENetPacket* packet) {
@@ -118,7 +118,7 @@ void Client::packetReceived(ENetPacket* packet) {
             i++;
         }
 
-        sendPacketTo(levelPacket, lvlSize);
+        sendBytes(levelPacket, lvlSize, true);
         
         auto& pos = level.getRandomSpawn();
 
@@ -137,7 +137,7 @@ void Client::packetReceived(ENetPacket* packet) {
         const auto& nickname = player.getNickname();
         std::copy(nickname.begin(), nickname.end(), newPlayerPacket.nickname);
         
-        srv.broadcast((char*)&newPlayerPacket, sizeof(newPlayerPacket), true);
+        srv.broadcast(newPlayerPacket);
 
         for (const auto& [id, other] : players) {
             if (id != playerId) {
@@ -153,7 +153,7 @@ void Client::packetReceived(ENetPacket* packet) {
                 const auto& otherName = other.getNickname();
                 std::copy(otherName.begin(), otherName.end(), playerPacket.nickname);
                 
-                sendPacketTo((char*)&playerPacket, sizeof(playerPacket), true);
+                sendPacketTo(playerPacket);
             } 
         }
 
@@ -189,9 +189,9 @@ void Client::packetReceived(ENetPacket* packet) {
                     };
 
                     if (shouldExclude) {
-                        srv.broadcastWithExclude((char*)&movePacket, sizeof(movePacket), playerId);
+                        srv.broadcastWithExclude(movePacket, playerId);
                     } else {
-                        srv.broadcast((char*)&movePacket, sizeof(movePacket), false);
+                        srv.broadcast(movePacket, false);
                     }
                 }
 
@@ -266,7 +266,7 @@ void Client::packetReceived(ENetPacket* packet) {
                         .index = index,
                     };
 
-                    srv.broadcast((char*)&updateWeapon, sizeof(updateWeapon), false);
+                    srv.broadcast(updateWeapon);
                 }
 
                 break;
@@ -280,7 +280,7 @@ void Client::packetReceived(ENetPacket* packet) {
                     .angle = pack->angle
                 };
                 
-                srv.broadcast((char*)&anglePacket, sizeof(anglePacket), false);
+                srv.broadcast(anglePacket, false);
 
                 break;
             }
@@ -326,7 +326,7 @@ void Client::packetReceived(ENetPacket* packet) {
                     };
 
 
-                    srv.broadcast((char*)&grenadePacket, sizeof(grenadePacket));
+                    srv.broadcast(grenadePacket);
                 }
                 
                 break;
@@ -345,7 +345,7 @@ void Client::packetReceived(ENetPacket* packet) {
                     .position = pos
                 };
 
-                srv.broadcast((char*)&revivePacket, sizeof(revivePacket));
+                srv.broadcast(revivePacket);
 
                 break;
             }
@@ -356,8 +356,12 @@ void Client::packetReceived(ENetPacket* packet) {
     }
 }
 
-int Client::sendPacketTo(char* data, int size, bool reliable) {
-    auto enetPacket = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT);
+int Client::sendBytes(const void* data, size_t size, bool reliable) {
+    auto enetPacket = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
 
-    return enet_peer_send(m_peer, 0, enetPacket) == 0;
+    if (!enetPacket) return 0;
+    if (enet_peer_send(m_peer, reliable ? 0 : 1, enetPacket) == 0) return 1;
+
+    enet_packet_destroy(enetPacket);
+    return 0;
 }

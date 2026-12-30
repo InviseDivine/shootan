@@ -34,7 +34,6 @@ public:
     void setLoaded(bool loaded) { m_loaded = loaded; }
     void init();
 
-    void sendMovePacket();
     
     void setScore(uint32_t id, uint32_t score) {
         if (auto* player = m_level.findPlayer(id)) {
@@ -120,6 +119,7 @@ private:
     std::shared_ptr<Scene> m_scene;
 
     Timer m_timer;
+    int m_ticksSinceMove{};
     
     Camera2D m_camera;
     Vector2 m_cameraPos;
@@ -200,4 +200,6 @@ private:
     void drawScore();
 
     void detectInput();
+    void updateKeyboardInput();
+    void updateGamepadInput();
 };

@@ -160,6 +160,7 @@ enum MovementType : uint8_t {
     DOWN,
     JUMP,
     FIRE,
+    THROW_GRENADE,
 
     COUNT
 };

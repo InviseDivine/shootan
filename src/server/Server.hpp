@@ -16,8 +16,17 @@ public:
         return inst;
     }
     
-    void broadcast(char* data, int size, bool reliable = true);
-    void broadcastWithExclude(char* data, int size, uint32_t excludePeer);
+    template<typename T>
+    void broadcast(const T& packet, bool reliable = true) {
+        broadcastBytes(&packet, sizeof(packet), reliable);
+    }
+
+    template<typename T>
+    void broadcastWithExclude(const T& packet, uint32_t excludePeer) {
+        for (auto& [id, client] : m_clients) {
+            if (id != excludePeer) client.sendPacketTo(packet);
+        }
+    }
 
     int init();  
     std::unordered_map<uint32_t, Client>& getClients() { return m_clients; }
@@ -45,6 +54,7 @@ private:
     Level m_level;
     std::unordered_map<uint32_t, Client> m_clients;
 
+    void broadcastBytes(const void* data, size_t size, bool reliable);
     int update();
     void handleEvent(const ENetEvent& event);
 };

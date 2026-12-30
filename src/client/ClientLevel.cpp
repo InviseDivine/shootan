@@ -11,6 +11,27 @@ void ClientLevel::drawBlock(Block block, int x, int y, Color color) const {
     rm.drawBlockWorld(block, {(float)x, (float)y}, color);
 }
 
+void ClientLevel::drawPlayer(const Player& player, Vector2 pos, float angle, bool showWeapon) const {
+    auto& rm = ResourceManager::get();
+    const bool flip = angle < -90.f || angle >= 90.f;
+
+    rm.drawSpriteFromSheet(PLAYER_SPRITE, {pos.x, pos.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
+
+    const auto hat = player.getHat();
+
+    if (hat != NONE_HAT) {
+        const auto sprite = rm.getHatSprite(hat);
+        const auto offset = rm.getHatPos(hat);
+        const auto size = rm.getSpriteSize(sprite);
+
+        rm.drawSpriteFromSheet(sprite, {
+            pos.x + offset.x / 8, pos.y + offset.y / 8, size.x / 8, size.y / 8
+        }, {0, 0}, 0, WHITE, flip);
+    }
+
+    if (showWeapon) rm.drawWeaponPlayer(player.getCurrentWeapon(), angle, pos, WHITE, flip);
+}
+
 void ClientLevel::showExplosion(Vector2 pos) {
     m_explosions.emplace_back(pos, GetTime());
 }

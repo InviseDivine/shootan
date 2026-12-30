@@ -362,22 +362,22 @@ void Level::update() {
         const auto pos = grenade.getPos();
         const auto ownerId = grenade.getOwner();
 
-        int minY = pos.y - stats.burstRadius;
-        int minX = pos.x - stats.burstRadius;
-        int maxY = pos.y + stats.burstRadius;
-        int maxX = pos.x + stats.burstRadius;
-        
-        for (int y = minY; y < maxY; ++y) {
-            for (int x = minX; x < maxX; ++x) {
-                for (auto& [id, player] : m_players) {
-                    const auto playerPos = player.getPos();
-                    if (!player.isDead() && int(playerPos.x) == x && int(playerPos.y) == y) {
-                        damage(id, player, ownerId, stats.damage, 500.f);
-                    }
-                }
-            }
+        const int minX = int(pos.x - stats.burstRadius);
+        const int maxX = int(pos.x + stats.burstRadius);
+        const int minY = int(pos.y - stats.burstRadius);
+        const int maxY = int(pos.y + stats.burstRadius);
+
+        for (auto& [id, player] : m_players) {
+            if (player.isDead()) continue;
+
+            const auto playerPos = player.getPos();
+            const int x = int(playerPos.x);
+            const int y = int(playerPos.y);
+            if (x < minX || x >= maxX || y < minY || y >= maxY) continue;
+
+            damage(id, player, ownerId, stats.damage, 500.f);
         }
-        
+
         m_events->onGrenadeRemoved(grenade.getId());
         return true;
     });

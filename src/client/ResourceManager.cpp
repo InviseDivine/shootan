@@ -1,4 +1,5 @@
 #include <ResourceManager.hpp>
+#include <cmath>
 
 // public
 Vector2 ResourceManager::getHatPos(Hat hat) const {
@@ -64,100 +65,34 @@ void ResourceManager::drawBlockWorld(Block block, Vector2 pos, Color color) {
 }
 
 void ResourceManager::drawWeaponPlayer(WeaponType weapon, float rotation, Vector2 pos, Color color, bool flip) {
-    switch (weapon) {
-        case GUN: {
-            auto texFlip = flip ? -1 : 1;
-            auto src = getSrc(PISTOL_SPRITE);
+    const auto sprite = getWeaponSprite(weapon);
+    if (sprite == SPRITES_COUNT) return;
 
-            Vector2 size = {src.width * zoom, src.height * zoom};
-            Vector2 halfSize = {size.x / 2, size.y / 2};
-            Vector2 playerCenter = {pos.x + 0.5f, pos.y + 0.5f};
+    auto src = getSrc(sprite);
+    const Vector2 size{src.width * zoom, src.height * zoom};
+    if (flip) src.height *= -1;
 
-            src.height *= texFlip;
+    DrawTexturePro(m_spritesheet, src, {pos.x + 0.5f, pos.y + 0.5f, size.x, size.y},
+                   {0, size.y / 2}, rotation, color);
+}
 
-            DrawTexturePro(m_spritesheet,
-                src,    
-                {playerCenter.x, playerCenter.y, size.x, size.y}, {0, halfSize.y}, rotation, color);
-            break;
-        }
+void ResourceManager::drawCollectible(CollectibleType type, Vector2 pos, Color color, bool flip) {
+    const auto sprite = getCollectibleSprite(type);
+    if (sprite == SPRITES_COUNT) return;
 
-        case SHOTGUN: {
-            auto texFlip = flip ? -1 : 1;
-            auto src = getSrc(SHOTGUN_SPRITE);
+    const auto src = getSrc(sprite, flip);
+    const float w = std::abs(src.width) * zoom;
+    const float h = src.height * zoom;
+    DrawTexturePro(m_spritesheet, src, {pos.x + w / 4, pos.y + h / 2, w, h}, {0, 0}, 0, color);
+}
 
-            Vector2 size = {src.width * zoom, src.height * zoom};
-            Vector2 halfSize = { size.x / 2, size.y / 2};
-            Vector2 playerCenter = {pos.x + 0.5f, pos.y + 0.5f};
-
-            src.height *= texFlip;
-
-            DrawTexturePro(m_spritesheet,
-                src,
-                {playerCenter.x, playerCenter.y, size.x, size.y}, {0, halfSize.y}, rotation, color
-            );
-            
-            break;
-        }
-
-        case SNIPER_RIFLE: {
-            auto texFlip = flip ? -1 : 1;
-            auto src = getSrc(SNIPER_RIFLE_SPRITE);
-
-            Vector2 size = {src.width * zoom, src.height * zoom};
-            Vector2 halfSize = { size.x / 2, size.y / 2};
-            Vector2 playerCenter = {pos.x + 0.5f, pos.y + 0.5f};
-
-            src.height *= texFlip;
-
-            DrawTexturePro(m_spritesheet,
-                src,
-                {playerCenter.x, playerCenter.y, size.x, size.y}, {0, halfSize.y}, rotation, color
-            );
-
-            break;
-        }
-
-        default: break;
-    }
-};
-
-void ResourceManager::drawCollectible(CollectibleType index, Vector2 pos, Color color, bool flip) {
-    switch (index) {
-        case SHOTGUN_COLLECT: {
-            auto src = getSrc(SHOTGUN_SPRITE);
-            Vector2 size = {src.width * zoom, src.height * zoom};
-
-            drawSpriteFromSheet(SHOTGUN_SPRITE, {pos.x + size.x / 4, pos.y + size.y / 2, size.x, size.y}, {0, 0}, 0, WHITE);
-            break;
-        }   
-
-        case SNIPER_COLLECT: {
-            auto src = getSrc(SNIPER_RIFLE_SPRITE);
-            Vector2 size = {src.width * zoom, src.height * zoom};
-
-            drawSpriteFromSheet(SNIPER_RIFLE_SPRITE, {pos.x + size.x / 4, pos.y + size.y / 2, size.x, size.y}, {0, 0}, 0, WHITE);
-
-            break;
-        }
-
-        case MEDKIT: {
-            auto src = getSrc(MEDKIT_SPRITE);
-            Vector2 size = {src.width * zoom, src.height * zoom};
-
-            drawSpriteFromSheet(MEDKIT_SPRITE, {pos.x + size.x / 4, pos.y + size.y / 2, size.x, size.y}, {0, 0}, 0, WHITE);
-
-            break;
-        }
-
-        case GRENADE_COLLECT :{
-            auto src = getSrc(GRENADE_SPRITE);
-            Vector2 size = {src.width * zoom, src.height * zoom};
-
-            drawSpriteFromSheet(GRENADE_SPRITE, {pos.x + size.x / 4, pos.y + size.y / 2, size.x, size.y}, {0, 0}, 0, WHITE);
-
-            break;
-        }
-        default: break;
+Sprite ResourceManager::getCollectibleSprite(CollectibleType type) const {
+    switch (type) {
+        case SHOTGUN_COLLECT: return SHOTGUN_SPRITE;
+        case SNIPER_COLLECT: return SNIPER_RIFLE_SPRITE;
+        case MEDKIT: return MEDKIT_SPRITE;
+        case GRENADE_COLLECT: return GRENADE_SPRITE;
+        default: return SPRITES_COUNT;
     }
 }
 
@@ -166,8 +101,7 @@ Sprite ResourceManager::getWeaponSprite(WeaponType weapon) const {
         case GUN: return PISTOL_SPRITE;
         case SHOTGUN: return SHOTGUN_SPRITE;
         case SNIPER_RIFLE: return SNIPER_RIFLE_SPRITE;
-
-        default: break;
+        default: return SPRITES_COUNT;
     }
 }
 

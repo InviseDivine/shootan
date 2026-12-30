@@ -23,7 +23,10 @@ public:
 
     void update();
 
-    void sendPacket(char* data, int size, bool reliable);
+    template<typename T>
+    void sendPacket(const T& packet, bool reliable = true) {
+        sendBytes(&packet, sizeof(packet), reliable);
+    }
 
     std::string getStringReason();
 
@@ -32,6 +35,8 @@ public:
     void sendWeaponPacket(WeaponType type);
 
 private:
+    void sendBytes(const void* data, size_t size, bool reliable);
+
     enum class State { Idle, Connecting, Connected, Failed };
     State m_state = State::Idle;
     ENetHost* m_client = nullptr;

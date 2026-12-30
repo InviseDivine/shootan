@@ -32,6 +32,7 @@ public:
 
     Vector2 getSpriteSize(Sprite index) const;
 
+    Sprite getCollectibleSprite(CollectibleType type) const;
     Sprite getWeaponSprite(WeaponType weapon) const;
 
     Sprite getHatSprite(Hat hat) const;

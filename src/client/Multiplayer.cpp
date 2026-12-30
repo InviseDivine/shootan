@@ -88,7 +88,7 @@ void Multiplayer::update() {
                 std::copy_n(nickname.data(), std::min(nickname.size(), sizeof(login.username) - 1), login.username);
                 login.hat = player.getHat();
                 
-                sendPacket(reinterpret_cast<char*>(&login), sizeof(login), true);
+                sendPacket(login);
                 break;
             }
 
@@ -370,15 +370,15 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
     }
 }
 
-void Multiplayer::sendPacket(char* data, int size, bool reliable) {
-    if (m_state == State::Connected) {
-        ENetPacket* packet = enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE);
+void Multiplayer::sendBytes(const void* data, size_t size, bool reliable) {
+    if (m_state != State::Connected) return;
 
-        enet_peer_send(m_peer, 0, packet);
+    auto* packet = enet_packet_create(data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
+    if (packet && enet_peer_send(m_peer, reliable ? 0 : 1, packet) != 0) {
+        enet_packet_destroy(packet);
     }
 }
 
 void Multiplayer::sendWeaponPacket(WeaponType type) {
-    UpdateWeaponPacket updatePacket { .index = type };
-    sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
+    sendPacket(UpdateWeaponPacket{.index = type});
 }
