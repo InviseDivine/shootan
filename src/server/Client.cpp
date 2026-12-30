@@ -107,14 +107,14 @@ void Client::packetReceived(ENetPacket* packet) {
         *(uint32_t*)(levelPacket + i) = collectibles.size();
         i += 4;
 
-        for (auto& coll : collectibles) {
+        for (const auto& coll : collectibles) {
             *(float*)(levelPacket + i) = coll.pos.x;
             i += 4;
             
             *(float*)(levelPacket + i) = coll.pos.y;
             i += 4;
 
-            *(CollectibleType*)(levelPacket + i) = coll.type;
+            *(CollectibleType*)(levelPacket + i) = coll.respawnTime > 0 ? CollectibleType::NONE : coll.type;
             i++;
         }
 
