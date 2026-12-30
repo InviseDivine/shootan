@@ -94,8 +94,8 @@ private:
     bool collect(uint32_t id, Player& player, CollectibleType type);
     void damage(uint32_t id, Player& victim, uint32_t ownerId, int amount, float restartDelay);
     bool isSolid(int x, int y) const;
-    enum class Axis { X, Y };
-    float clipAxis(Rectangle box, float distance, Axis axis) const;
+    float clipX(Rectangle box, float dx) const;
+    float clipY(Rectangle box, float dy) const;
 
     std::unordered_map<uint32_t, Player> m_players;
     std::mt19937 m_gen;

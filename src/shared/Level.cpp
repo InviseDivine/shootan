@@ -1,6 +1,5 @@
 #include <Level.hpp>
 #include <Weapons.hpp>
-#include <Collisions.hpp>
 #include <format>
 #include <fstream>
 #include <cmath>
@@ -387,6 +386,7 @@ void Level::update() {
 }
 
 bool Level::isSolid(int x, int y) const {
+    if (x < 0 || y < 0) return false;
     const auto block = GetBlock(x, y);
     return block != AIR && block != LADDER;
 }
@@ -401,44 +401,53 @@ int Level::ladderColumn(Vector2 pos) const {
     return -1;
 }
 
-float Level::clipAxis(Rectangle box, float distance, Axis axis) const {
-    const float dx = axis == Axis::X ? distance : 0.f;
-    const float dy = axis == Axis::Y ? distance : 0.f;
-    const int x0 = int(std::clamp(box.x + std::min(dx, 0.f), 0.f, float(WORLD_SIZE)));
-    const int y0 = int(std::clamp(box.y + std::min(dy, 0.f), 0.f, float(WORLD_SIZE)));
-    const int x1 = int(std::ceil(std::clamp(box.x + box.width + std::max(dx, 0.f), 0.f, float(WORLD_SIZE))));
-    const int y1 = int(std::ceil(std::clamp(box.y + box.height + std::max(dy, 0.f), 0.f, float(WORLD_SIZE))));
+float Level::clipX(Rectangle box, float dx) const {
+    if (dx == 0.f) return 0.f;
 
-    for (int y = y0; y < y1; ++y) {
-        for (int x = x0; x < x1; ++x) {
-            if (!isSolid(x, y)) continue;
+    const bool right = dx > 0.f;
+    const float edge = right ? box.x + box.width : box.x;
+    const int top = int(std::floor(box.y));
+    const int bottom = int(std::ceil(box.y + box.height)) - 1;
+    const int step = right ? 1 : -1;
+    const int start = right ? int(std::ceil(edge)) : int(std::floor(edge));
+    const int end = right ? int(std::ceil(edge + dx)) : int(std::floor(edge + dx));
 
-            const Rectangle block{float(x), float(y), 1.f, 1.f};
-
-            if (axis == Axis::X) {
-                distance = ClipX(block, box, distance);
-            } else {
-                distance = ClipY(block, box, distance);
-            }
-        }
+    for (int line = start; line != end; line += step) {
+        const int x = right ? line : line - 1;
+        if (x < 0 || x >= WORLD_SIZE) break;
+        if (isSolid(x, top) || (bottom != top && isSolid(x, bottom))) return line - edge;
     }
-    return distance;
+
+    return dx;
+}
+
+float Level::clipY(Rectangle box, float dy) const {
+    if (dy == 0.f) return 0.f;
+
+    const bool down = dy > 0.f;
+    const float edge = down ? box.y + box.height : box.y;
+    const int left = int(std::floor(box.x));
+    const int right = int(std::ceil(box.x + box.width)) - 1;
+    const int step = down ? 1 : -1;
+    const int start = down ? int(std::ceil(edge)) : int(std::floor(edge));
+    const int end = down ? int(std::ceil(edge + dy)) : int(std::floor(edge + dy));
+
+    for (int line = start; line != end; line += step) {
+        const int y = down ? line : line - 1;
+        if (y < 0 || y >= WORLD_SIZE) break;
+        if (isSolid(left, y) || (right != left && isSolid(right, y))) return line - edge;
+    }
+
+    return dy;
 }
 
 Vector2 Level::clipMovement(Rectangle box, Vector2 delta) const {
-    if (delta.x != 0.f) {
-        delta.x = clipAxis(box, delta.x, Axis::X);
-        const float nextX = box.x + delta.x;
+    delta.x = clipX(box, delta.x);
+    const float nextX = box.x + delta.x;
+    if (nextX < 0.f || nextX >= WORLD_SIZE - 1) delta.x = 0.f;
 
-        if (nextX < 0.f || nextX >= WORLD_SIZE - 1) delta.x = 0.f;
-        
-        box.x += delta.x;
-    }
-
-    if (delta.y != 0.f) {
-        delta.y = clipAxis(box, delta.y, Axis::Y);
-    }
-
+    box.x += delta.x;
+    delta.y = clipY(box, delta.y);
     return delta;
 }
 
