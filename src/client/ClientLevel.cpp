@@ -52,7 +52,7 @@ void ClientLevel::render() {
     }
     
     const float offset = 0.12f * (1.f - std::cos(static_cast<float>(GetTime())));
-    
+
     for (const auto& coll : m_collectibles) {
         rm.drawCollectible(coll.type, {coll.pos.x, coll.pos.y + offset}, WHITE);
     }
@@ -69,9 +69,9 @@ void ClientLevel::render() {
     std::erase_if(m_explosions, [now](const auto& effect) {
         return now - effect.second >= 5 * frameTime;
     });
-    
+
     const auto texture = rm.getGrenadeEffect();
-    
+
     for (const auto& [pos, start] : m_explosions) {
         const int frame = static_cast<int>((now - start) / frameTime);
         DrawTexturePro(texture, {32.f * frame, 0, 32, 32}, {pos.x, pos.y, size, size}, {size / 2, size / 2}, 0.f, WHITE);
