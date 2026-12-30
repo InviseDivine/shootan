@@ -2,7 +2,6 @@
 #include "Multiplayer.hpp"
 #include <Game.hpp>
 #include <cmath>
-#include <Collisions.hpp>
 #include <raylib.h>
 #include <raymath.h>
 #include <Weapons.hpp>
@@ -37,12 +36,12 @@ void Game::setEnd(bool end, uint32_t id) {
     
     if (id == 0) {
         for (auto& [id, plr] : m_level.getPlayers()) {
-            plr.currentWeapon = (WeaponType) 0;
-            plr.hp = 100;
-            plr.score = 0;
+            plr.setCurrentWeapon((WeaponType) 0);
+            plr.setHp(100);
+            plr.setScore(0);
         }
 
-        getPlayer().inventory = {true};
+        getPlayer().resetInventory();
         
         m_winner = 0;
     } else {
@@ -74,7 +73,7 @@ void Game::drawScore() {
 
         if (players.size() > 1) {
             std::sort(players.begin(), players.end(), [](std::pair<uint32_t, Player*> a, std::pair<uint32_t, Player*> b) {
-                return a.second->score > b.second->score;
+                return a.second->getScore() > b.second->getScore();
             });
         }
     }
@@ -82,7 +81,7 @@ void Game::drawScore() {
     auto count = 0;
     for (auto& [id, client] : players) {
         float yClient = y + 20 * count + 60;
-        auto text = TextFormat("%s - %d", client->nickname.c_str(), client->score);
+        auto text = TextFormat("%s - %d", client->getNickname().c_str(), client->getScore());
 
         DrawText(text, x + 40, yClient, 20, WHITE);
 
@@ -104,8 +103,9 @@ void Game::setMyId(uint32_t id) {
 
 void Game::cleanup() {
     Player local{};
-    local.hat = getPlayer().hat;
-    local.nickname = getPlayer().nickname;
+    const auto& current = getPlayer();
+    local.setHat(current.getHat());
+    local.setNickname(current.getNickname());
     m_level = ClientLevel();
     m_loaded = false;
     m_myId = 0;
@@ -132,7 +132,7 @@ void Game::connectToServer(std::string srv) {
     
     std::string ip = result.at(0);
     int port = result.size() > 1 ? std::stoi(result.at(1)) : 6890;
-    localPlayer.nickname.resize(strlen(localPlayer.nickname.c_str()));
+    localPlayer.setNickname(localPlayer.getNickname().c_str());
 
     auto& mp = Multiplayer::get();
 
@@ -143,78 +143,34 @@ void Game::connectToServer(std::string srv) {
 }
 
 void Game::updatePlayer() {
-    auto& localPlayer = getPlayer();
-    if (!localPlayer.isDied) {
-        if (!localPlayer.onLadder) {
-            localPlayer.speed.y += 0.02f;
-        }
+    auto& player = getPlayer();
 
-        float prevX = localPlayer.speed.x;
-        float prevY = localPlayer.speed.y;
+    if (player.isDead()) return;
 
-        int blocksAroundCount = 10;
-        
-        std::vector<Vector2> blocksAroundArr = m_level.getBlocksAround({localPlayer.x, localPlayer.y}, 3, 25);
-        
-        Rectangle playerBox = {localPlayer.x, localPlayer.y, 1.f, 1.f};
+    player.move(m_level);
 
-        float x = localPlayer.speed.x;
-        // Check for X collision
-        for (int i = 0; i < blocksAroundArr.size(); i++) {
-            x = ClipX(Rectangle{blocksAroundArr.at(i).x, blocksAroundArr.at(i).y, 1.0f, 1.0f}, playerBox, x);
-        }
-        auto tempX = localPlayer.x + x;
-
-        if (tempX >= 0 && tempX < WORLD_SIZE - 1) {
-            playerBox.x = localPlayer.x = tempX;
-        }
-
-        // printf("%f \n", x);
-        float y = localPlayer.speed.y;
-        // Check for Y collision
-        for (int i = 0; i < blocksAroundArr.size(); i++) {
-            y = ClipY(Rectangle{blocksAroundArr.at(i).x, blocksAroundArr.at(i).y, 1.0f, 1.0f}, playerBox, y);
-        }
-        localPlayer.y += y;
-        // printf("%f \n", y);
-
-        localPlayer.onGround = prevY != y && prevY > 0.f;
-
-        if (localPlayer.onGround) {
-            m_coyotTime = 60.f;
-        } else {
-            m_coyotTime -= 10.f;
-        }
-
-        // Stop motion on collision
-        if (prevX != x) localPlayer.speed.x = 0.f;
-        if (prevY != y) localPlayer.speed.y = 0.f;
-
-        if (localPlayer.speed.x != 0 || localPlayer.speed.y != 0) sendMovePacket();
-
-        if (localPlayer.speed.x > -0.01f && localPlayer.speed.x < 0.01f) localPlayer.speed.x = 0;
-
-        if (!localPlayer.onLadder) {
-            localPlayer.speed.x *= 0.89f;
-            localPlayer.speed.y *= 0.98f;
-        } else {
-            localPlayer.speed.x = 0;
-            localPlayer.speed.y = 0;   
-        }
+    const auto pos = player.getPos();
+    const auto previous = player.getPrevPosition();
+    
+    if (pos.x != previous.x || pos.y != previous.y) {
+        sendMovePacket();
     }
 }
 
 void Game::addNotification(uint32_t id, int damage) {
-    if (!m_level.getPlayers().contains(id)) return;
-    const auto& plr = m_level.getPlayer(id);
-    Vector2 pos = GetWorldToScreen2D(Vector2 { plr.x + 1.f, plr.y + 0.5f }, m_camera);
+    const auto* player = m_level.findPlayer(id);
+
+    if (!player) return;
+    
+    const auto playerPos = player->getPos();
+    const auto pos = GetWorldToScreen2D({playerPos.x + 1.f, playerPos.y + 0.5f}, m_camera);
 
     m_killsNotifications.push_back(Message {std::format("-{}", damage), 0, 255, {pos.x, pos.y}});
 }
 
 void Game::addNotification(int score) {
     auto& localPlayer = getPlayer();
-    localPlayer.score = score;
+    localPlayer.setScore(score);
 
     float x = std::rand() % (GetScreenWidth() - 40); 
     float y = std::rand() % (GetScreenHeight() - 40);
@@ -224,9 +180,9 @@ void Game::addNotification(int score) {
 
 void Game::sendMovePacket() {
     auto& localPlayer = getPlayer();
-    if (!localPlayer.isDied) {
+    if (!localPlayer.isDead()) {
         MovePacket movePacket {
-            .position = Vector2 {localPlayer.x, localPlayer.y}
+            .position = localPlayer.getPos()
         };
 
         auto& mp = Multiplayer::get();
@@ -235,62 +191,6 @@ void Game::sendMovePacket() {
     }
 }
 
-void Game::updateMovement() {
-    auto& localPlayer = getPlayer();
-    if (!localPlayer.onLadder) {
-        if (m_type.at(MovementType::LEFT)) {
-            if (localPlayer.speed.x > -0.175f) {
-                localPlayer.speed.x -= 0.03f;
-            }
-
-            if (localPlayer.speed.x < -0.175f) {
-                localPlayer.speed.x = -0.175f;
-            }
-        }
-
-        if (m_type.at(MovementType::RIGHT)) {
-            if (localPlayer.speed.x < 0.175f) {
-                localPlayer.speed.x += 0.03f;
-            }
-            
-            if (localPlayer.speed.x > 0.175f) {
-                localPlayer.speed.x = 0.175f;
-            }
-        }
-
-        if (m_type.at(MovementType::UP) || m_type.at(MovementType::DOWN)) {
-            bool ladderInLeft = m_level.GetBlock(std::ceil(localPlayer.x), std::ceil(localPlayer.y)) == LADDER;
-            bool ladderInRight = m_level.GetBlock(std::floor(localPlayer.x), std::floor(localPlayer.y)) == LADDER;
-                
-            if (ladderInLeft || ladderInRight) {
-                int playerX = ladderInLeft ? std::ceil(localPlayer.x) : std::floor(localPlayer.x);
-                localPlayer.onLadder = true;
-                localPlayer.x = playerX;
-                localPlayer.speed = {0, 0};                
-            }
-        }
-    } else {
-        bool ladderOnTop = m_level.GetBlock(std::trunc(localPlayer.x), std::ceil(localPlayer.y - 1)) == LADDER;
-        if (m_type.at(MovementType::UP) && ladderOnTop) {
-            localPlayer.speed.y = -0.2f;
-        }
-
-        bool ladderinBottom = m_level.GetBlock(std::trunc(localPlayer.x), std::floor(localPlayer.y + 1)) == LADDER;
-        if (m_type.at(MovementType::DOWN) && ladderinBottom) {
-            localPlayer.speed.y = 0.2f;
-        }
-    }
-
-    if (m_type.at(MovementType::JUMP)) {
-        if (m_coyotTime > 0.f) {
-            localPlayer.speed.y = -0.3f;
-            m_coyotTime = 0.f;
-        } else if (localPlayer.onLadder) {
-            localPlayer.onLadder = false;
-            localPlayer.speed.y = -0.3f;
-        }
-    }
-}
 
 void Game::detectInput() {
     if (GetKeyPressed() > 0 || IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
@@ -331,6 +231,8 @@ void Game::init() {
     // Parsing settings
     std::ifstream config("config.txt");
     if (config.is_open()) {
+        auto& player = getPlayer();
+        
         auto server = getSetting("server");
         if (server != "") {
             m_lastServer = server;
@@ -338,12 +240,12 @@ void Game::init() {
 
         auto nickname = getSetting("nickname");
         if (nickname != "") {
-            getPlayer().nickname = nickname;
+            player.setNickname(nickname);
         }
 
         auto hat = getSetting("hat");
         if (hat != "") {
-            getPlayer().hat = (Hat)std::stoi(hat);
+            player.setHat((Hat)std::stoi(hat));
         }
 
         config.close();
@@ -357,8 +259,9 @@ void Game::init() {
             configWrite << "hat=0";
         }
         
-        getPlayer().nickname = nickname;
-        getPlayer().hat = Hat::NONE_HAT;
+        auto& player = getPlayer();
+        player.setNickname(nickname);
+        player.setHat(Hat::NONE_HAT);
         m_lastServer = "sffempire.ru";
 
         configWrite.close();
@@ -390,8 +293,9 @@ void Game::init() {
     m_camera.zoom = 50.0f;
     m_cameraPos = {64, 120};
 
+    auto& mp = Multiplayer::get();
     while (!WindowShouldClose()) {
-        Multiplayer::get().update();
+        mp.update();
         detectInput();
 
         // Move cursor
@@ -408,7 +312,8 @@ void Game::init() {
             if (rightStickY > -0.1f && rightStickY < 0.1f) rightStickY = 0.0f;
 
             if (m_gameplayCursor) {
-                auto playerCenter = GetWorldToScreen2D({getPlayer().x + 0.5f, getPlayer().y + 0.5f}, m_camera);
+                const auto pos = getPlayer().getPos();
+                const auto playerCenter = GetWorldToScreen2D({pos.x + 0.5f, pos.y + 0.5f}, m_camera);
 
                 if (rightStickY == 0 && rightStickX == 0) {
                     m_cursorPos = {playerCenter.x + 3.f * (leftStickX < 0.f ? -1.f : 1.f), playerCenter.y};
@@ -444,8 +349,6 @@ void Game::init() {
         }
         
         BeginDrawing();
-            auto& rm = ResourceManager::get();
-
             if (m_scene != nullptr) {
                 ClearBackground(m_scene->getColor());
 
@@ -470,14 +373,16 @@ void Game::init() {
     std::ofstream configWrite("config.txt");
     
     if (configWrite.is_open()) {
+        const auto& player = getPlayer();
+        
         configWrite << "server=" << m_lastServer << std::endl;
-        configWrite << "nickname=" << getPlayer().nickname << std::endl;
-        configWrite << "hat=" << (int)(getPlayer().hat);
+        configWrite << "nickname=" << player.getNickname() << std::endl;
+        configWrite << "hat=" << (int)player.getHat();
         
         configWrite.close();
     }
 
-    Multiplayer::get().disconnect();
+    mp.disconnect();
     CloseWindow();
 }
 
@@ -506,22 +411,24 @@ Vector2 Game::getLeftStickAxis() const {
 // --------------------
 void Game::update() {
     auto& localPlayer = getPlayer();
+    const auto weapon = localPlayer.getCurrentWeapon();
+    const auto width = GetScreenWidth();
+    const auto height = GetScreenHeight();
+    auto& mp = Multiplayer::get();
+
     m_timer.advanceTime();
 
     m_gameplayCursor = m_paused ? false : true; 
-    float zoomWidth = (float) GetScreenWidth() / 25.6;
-    float zoomHeight = (float) GetScreenHeight() / 14.4;
+    float zoomWidth = (float) width / 25.6;
+    float zoomHeight = (float) height / 14.4;
 
     m_camera.zoom = fmaxf(zoomWidth, zoomHeight);
-
-    auto width = GetScreenWidth();
-    auto height = GetScreenHeight();
 
     Vector2 worldMousePos =  GetScreenToWorld2D(m_cursorPos, m_camera);
     static Vector2 zoom = { 0 };
 
     // TODO: Add up and down zoom
-    if (localPlayer.currentWeapon == SNIPER_RIFLE) {
+    if (weapon == SNIPER_RIFLE) {
         if (m_currentInput == InputType::GAMEPAD && IsGamepadAvailable(0)) {
             const Vector2 rightStick = getRightStickAxis();
 
@@ -535,17 +442,18 @@ void Game::update() {
         } else {
             Rectangle boxLeft = { 0 };
             boxLeft.width = 200.f;
-            boxLeft.height = GetScreenHeight();
-            boxLeft.x = GetScreenWidth() - boxLeft.width;
+            boxLeft.height = height;
+            boxLeft.x = width - boxLeft.width;
             boxLeft.y = 0;
 
             Rectangle boxRight = { 0 };
             boxRight.width = 200.f;
-            boxRight.height = GetScreenHeight();
+            boxRight.height = height;
             boxRight.x = 0;
             boxRight.y = 0;
 
-            if (CheckCollisionPointRec(GetMousePosition(), boxRight)) {
+            const auto mousePos = GetMousePosition();
+            if (CheckCollisionPointRec(mousePos, boxRight)) {
                 if (m_camera.offset.x < width / 2.0f + 550) {
                     zoom.x += 15.f;
                 } else {
@@ -553,7 +461,7 @@ void Game::update() {
                 }
             } 
             
-            if (CheckCollisionPointRec(GetMousePosition(), boxLeft)) {
+            if (CheckCollisionPointRec(mousePos, boxLeft)) {
                 if (m_camera.offset.x > width / 2.0f - 600) {
                     zoom.x -= 15.f;
                 } else {
@@ -567,28 +475,23 @@ void Game::update() {
         zoom = {0, 0};
     }
 
-    for (uint32_t i = 0; i < m_timer.getTicks(); i++) {
-        localPlayer.prevPosition = {localPlayer.x, localPlayer.y};
+    for (uint32_t i = 0, ticks = m_timer.getTicks(); i < ticks; i++) {
+        localPlayer.setPrevPosition(localPlayer.getPos());
 
         m_level.updatePrediction();
-        updateMovement();
+        localPlayer.applyInput(m_level, m_type);
 
         if (m_loaded) {
             updatePlayer();
         }
 
-        for (int i = 0; i < localPlayer.reload.size(); i++) {
-            auto& reload = localPlayer.reload.at(i);
-
-            if (reload > 0) {
-                reload -= 1.f;
-            }
-        }
+        localPlayer.tickReloads();
     }
 
+    const auto pos = localPlayer.getPos();
     Vector2 renderPos = Vector2Lerp(
-        localPlayer.prevPosition,
-        {localPlayer.x, localPlayer.y},
+        localPlayer.getPrevPosition(),
+        pos,
         m_timer.getPassedTime()
     );
     m_camera.target = Vector2 {renderPos.x, renderPos.y};
@@ -607,14 +510,15 @@ void Game::update() {
     m_type = { 0 };
 
     if (!m_chatOpened && !m_paused) {
+        const bool dead = localPlayer.isDead();
+        const Vector2 gunPos{pos.x + 0.5f, pos.y + 0.5f};
+        
         if (IsKeyPressed(KEY_F3)) {
             m_showDebug ^= 1;
         }
 
-        if (localPlayer.isDied && IsKeyPressed(KEY_R)) {
+        if (dead && IsKeyPressed(KEY_R)) {
             RevivePacket packet {};
-            auto& mp = Multiplayer::get();
-
             mp.sendPacket((char*)&packet, sizeof(RevivePacket), true);
         }
 
@@ -630,15 +534,9 @@ void Game::update() {
 
             // TODO: Rewrite gun angle
             if (rightTrigger > 0) {
-                auto& rm = ResourceManager::get();
-        
-                Vector2 gunPos = {localPlayer.x + 0.5f, localPlayer.y + 0.5f};
-
                 Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
 
                 float angle = atan2f(direction.y, direction.x);
-
-                auto& mp = Multiplayer::get();
 
                 // NOTE: Client packet smaller than packet that server send
                 ShootPacket bulletPacket {
@@ -647,7 +545,7 @@ void Game::update() {
 
                 mp.sendPacket((char*)&bulletPacket, sizeof(bulletPacket), true);
 
-                localPlayer.reload.at(localPlayer.currentWeapon) = weapons.at(localPlayer.currentWeapon).reloadTime;
+                localPlayer.setReload(weapon, weapons.at(weapon).reloadTime);
             }
 
             if (leftStick.y > 0.5f) {
@@ -666,12 +564,9 @@ void Game::update() {
                 m_type.at(MovementType::LEFT) = true;
             }
             
-            if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_TRIGGER_1) && localPlayer.grenade != GRENADE_NONE) {
-                Vector2 gunPos = {localPlayer.x + 0.5f, localPlayer.y + 0.5f};
+            if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_TRIGGER_1) && localPlayer.getGrenade() != GRENADE_NONE) {
 
                 Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
-                auto& mp = Multiplayer::get();
-
                 float angle = atan2f(direction.y, direction.x);
 
                 ThrowGrenadePacket throwPacket {
@@ -680,32 +575,28 @@ void Game::update() {
                 
                 mp.sendPacket((char*)&throwPacket, sizeof(throwPacket), true);
 
-                localPlayer.grenade = GRENADE_NONE;
+                localPlayer.setGrenade(GRENADE_NONE);
             }
 
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_RIGHT)) m_paused ^= 1;
 
             // Weapons
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) {
-                auto& mp = Multiplayer::get();
                 mp.sendWeaponPacket(WeaponType::GUN);
             }
 
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT)) {
-                auto& mp = Multiplayer::get();
                 mp.sendWeaponPacket(WeaponType::SHOTGUN);
             }
     
             if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)) {
-                auto& mp = Multiplayer::get();
                 mp.sendWeaponPacket(WeaponType::SNIPER_RIFLE);
             }
         }
 
         if (m_currentInput == InputType::KEYBOARD) {
-            for (uint8_t i = 0; i < localPlayer.inventory.size(); i++) {
+            for (uint8_t i = 0; i < WEAPONS_COUNT; i++) {
                 if (IsKeyPressed(KEY_ONE + i)) {
-                    auto& mp = Multiplayer::get();
                     UpdateWeaponPacket updatePacket {
                         .index = (WeaponType) i
                     };
@@ -715,10 +606,6 @@ void Game::update() {
 
             // TODO: Rewrite gun angle
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {  
-                auto& rm = ResourceManager::get();
-                auto& mp = Multiplayer::get();
-
-                Vector2 gunPos = {localPlayer.x + 0.5f, localPlayer.y + 0.5f};
                 Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
                 float angle = atan2f(direction.y, direction.x);
 
@@ -727,7 +614,7 @@ void Game::update() {
                 };
                 mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
 
-                localPlayer.reload.at(localPlayer.currentWeapon) = weapons.at(localPlayer.currentWeapon).reloadTime;
+                localPlayer.setReload(weapon, weapons.at(weapon).reloadTime);
             }
 
             if (IsKeyDown(KEY_SPACE)) {
@@ -750,12 +637,9 @@ void Game::update() {
                 m_type.at(MovementType::RIGHT) = true;
             }
 
-            if (IsKeyPressed(KEY_F) && localPlayer.grenade != GRENADE_NONE && !localPlayer.isDied) {
-                Vector2 gunPos = {localPlayer.x + 0.5f, localPlayer.y + 0.5f};
+            if (IsKeyPressed(KEY_F) && localPlayer.getGrenade() != GRENADE_NONE && !dead) {
 
                 Vector2 direction = Vector2Subtract(worldMousePos, gunPos);
-                auto& mp = Multiplayer::get();
-
                 float angle = atan2f(direction.y, direction.x);
 
                 ThrowGrenadePacket updatePacket {
@@ -763,7 +647,7 @@ void Game::update() {
                 };
                 mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
 
-                localPlayer.grenade = GRENADE_NONE;
+                localPlayer.setGrenade(GRENADE_NONE);
             }   
         }
 
@@ -771,10 +655,8 @@ void Game::update() {
 
         if (wheel != 0.f) {
             auto move = (wheel < 0.f) ? -1 : 1;
-            auto& mp = Multiplayer::get();
-
             UpdateWeaponPacket updatePacket {
-                .index = WeaponType (localPlayer.currentWeapon + move < 0 ? WEAPONS_COUNT - 1 : localPlayer.currentWeapon + move)
+                .index = WeaponType (weapon + move < 0 ? WEAPONS_COUNT - 1 : weapon + move)
             };
             
             mp.sendPacket((char*)&updatePacket, sizeof(updatePacket), true);
@@ -786,7 +668,6 @@ void Game::update() {
     } else {
         if (m_currentInput == InputType::KEYBOARD) {
             if (IsKeyPressed(KEY_ENTER)) {
-                auto& mp = Multiplayer::get();
                 MessagePacket msgPacket {};
                 memcpy(msgPacket.message, m_message, 512);
                 
@@ -803,16 +684,25 @@ void Game::update() {
 }
 
 void Game::render() {
-    auto& localPlayer = getPlayer();
+    const auto& localPlayer = getPlayer();
+    const auto localPos = localPlayer.getPos();
+    const auto localHat = localPlayer.getHat();
+    const auto localHp = localPlayer.getHp();
+    const auto weapon = localPlayer.getCurrentWeapon();
+    const bool dead = localPlayer.isDead();
+    const auto screenWidth = GetScreenWidth();
+    const auto screenHeight = GetScreenHeight();
+    auto& mp = Multiplayer::get();
+
     ClearBackground({4, 4, 50, 255});
     
-    float zoomWidth = (float) GetScreenWidth() / 1280;
-    float zoomHeight = (float) GetScreenHeight() / 720;
+    float zoomWidth = (float) screenWidth / 1280;
+    float zoomHeight = (float) screenHeight / 720;
 
     float scale = fmaxf(zoomWidth, zoomHeight);
     
     Vector2 worldMousePos = GetScreenToWorld2D(m_cursorPos, m_camera);
-    Vector2 direction = Vector2Subtract(worldMousePos, {localPlayer.x + 0.5f, localPlayer.y + 0.5f});
+    Vector2 direction = Vector2Subtract(worldMousePos, {localPos.x + 0.5f, localPos.y + 0.5f});
 
     float anglePrev = 0;
     float angle = atan2f(direction.y, direction.x) * RAD2DEG;
@@ -820,7 +710,6 @@ void Game::render() {
     if (anglePrev != angle && !m_paused) {
         anglePrev = angle;
         
-        auto& mp = Multiplayer::get();
         UpdateAnglePacket anglePacket {
             .angle = angle
         };
@@ -835,31 +724,38 @@ void Game::render() {
     BeginMode2D(m_camera);
         m_level.render();
 
+        const auto font = GetFontDefault();
         // Drawing players
         for (auto& [id, client] : m_level.getPlayers()) {
             if (id == m_myId) continue;  
             
-            if (!client.isDied) {
+            if (!client.isDead()) {
+                const auto pos = client.getPos();
+                const auto health = client.getHp();
+                const auto clientAngle = client.getAngle();
+                const auto hat = client.getHat();
                 auto fontSize = 0.5f;
-                Color color = client.hp > 60 ? GREEN : client.hp > 25 ? ORANGE : RED;
+                Color color = health > 60 ? GREEN : health > 25 ? ORANGE : RED;
 
-                auto nickname = TextFormat("%s", client.nickname.c_str());
-                auto hp = TextFormat(" %d", client.hp);
+                auto nickname = TextFormat("%s", client.getNickname().c_str());
+                auto hp = TextFormat(" %d", health);
 
                 float spacing = 0.05f;
+                const auto nicknameWidth = MeasureTextEx(font, nickname, fontSize, spacing).x;
 
-                int flipClient = !(client.angle >= -90 && client.angle < 90) ? 1 : 0;
+                int flipClient = !(clientAngle >= -90 && clientAngle < 90) ? 1 : 0;
 
-                rm.drawSpriteFromSheet(PLAYER_SPRITE, {client.x, client.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flipClient);
+                rm.drawSpriteFromSheet(PLAYER_SPRITE, {pos.x, pos.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flipClient);
 
-                if (localPlayer.hat != NONE_HAT) {
-                    auto& hatPos = rm.getHatPos(client.hat);
-                    auto& hatSize = rm.getSpriteSize(rm.getHatSprite(client.hat));
+                if (localHat != NONE_HAT) {
+                    const auto hatSprite = rm.getHatSprite(hat);
+                    const auto hatPos = rm.getHatPos(hat);
+                    const auto hatSize = rm.getSpriteSize(hatSprite);
                         
                     rm.drawSpriteFromSheet(
-                        rm.getHatSprite(client.hat), 
-                        {client.x + hatPos.x / 8, 
-                        client.y + hatPos.y / 8, 
+                        hatSprite,
+                        {pos.x + hatPos.x / 8,
+                        pos.y + hatPos.y / 8,
                         hatSize.x / 8.f, 
                         hatSize.y / 8.f},
                         {0, 0}, 
@@ -869,42 +765,43 @@ void Game::render() {
                     );
                 }
 
-                rm.drawWeaponPlayer((WeaponType)client.currentWeapon, client.angle, {client.x, client.y}, WHITE, flipClient);
+                rm.drawWeaponPlayer((WeaponType)client.getCurrentWeapon(), clientAngle, pos, WHITE, flipClient);
                 
-                DrawTextPro(GetFontDefault(), 
+                DrawTextPro(font,
                     nickname, 
-                    {client.x - (MeasureTextEx(GetFontDefault(), nickname, fontSize, spacing).x / 4),
-                    client.y - 0.55f},
+                    {pos.x - (nicknameWidth / 4),
+                    pos.y - 0.55f},
                     {0, 0}, 0, fontSize, spacing, WHITE
                 );
 
-                DrawTextPro(GetFontDefault(), 
+                DrawTextPro(font,
                 hp, 
-                {client.x + MeasureTextEx(GetFontDefault(), nickname, fontSize, spacing).x / 1.5f + 0.25f,
-                    client.y - 0.55f},
+                {pos.x + nicknameWidth / 1.5f + 0.25f,
+                    pos.y - 0.55f},
                 {0, 0}, 0, fontSize, spacing, color);
             }
         }
         
         // Current player
-        if (!localPlayer.isDied) {
+        if (!dead) {
             Vector2 renderPos = Vector2Lerp(
-                localPlayer.prevPosition,
-                {localPlayer.x, localPlayer.y},
+                localPlayer.getPrevPosition(),
+                localPos,
                 m_timer.getPassedTime()
             );
 
             rm.drawSpriteFromSheet(PLAYER_SPRITE, {renderPos.x, renderPos.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
 
-            if (localPlayer.hat != NONE_HAT) {
-                auto& hatPos = rm.getHatPos(localPlayer.hat);
-                auto& hatSize = rm.getSpriteSize(rm.getHatSprite(localPlayer.hat));
+            if (localHat != NONE_HAT) {
+                const auto hatSprite = rm.getHatSprite(localHat);
+                const auto hatPos = rm.getHatPos(localHat);
+                const auto hatSize = rm.getSpriteSize(hatSprite);
 
-                rm.drawSpriteFromSheet(rm.getHatSprite(localPlayer.hat), {renderPos.x + hatPos.x / 8, renderPos.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
+                rm.drawSpriteFromSheet(hatSprite, {renderPos.x + hatPos.x / 8, renderPos.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
                 {0, 0}, 0, WHITE, flip);
             }
 
-            rm.drawWeaponPlayer((WeaponType)localPlayer.currentWeapon, angle, {renderPos.x, renderPos.y}, WHITE, flip);
+            rm.drawWeaponPlayer((WeaponType)weapon, angle, {renderPos.x, renderPos.y}, WHITE, flip);
         }
 
     EndMode2D();
@@ -912,10 +809,10 @@ void Game::render() {
     // Debug info
     if (m_showDebug) {
         DrawText(TextFormat("FPS: %d", GetFPS()), 0, 0, 20, WHITE);
-        DrawText(TextFormat("X: %f\nY: %f", localPlayer.x, localPlayer.y), 0, 20, 20, WHITE);
+        DrawText(TextFormat("X: %f\nY: %f", localPos.x, localPos.y), 0, 20, 20, WHITE);
     }
 
-    if (localPlayer.reload.at(localPlayer.currentWeapon) > 0 && !localPlayer.isDied) {
+    if (localPlayer.getReload(weapon) > 0 && !dead) {
         DrawText("Reloading...", 0, 80, 40, WHITE);
     }
 
@@ -923,32 +820,32 @@ void Game::render() {
     Rectangle hpBarBg = { 0 };
     hpBarBg.width = 4 * 100;
     hpBarBg.height = 25;
-    hpBarBg.x = GetScreenWidth() - hpBarBg.width;
+    hpBarBg.x = screenWidth - hpBarBg.width;
     hpBarBg.y = 0;
 
     Rectangle hpBar = { 0 };
-    hpBar.width = 4 * localPlayer.hp;
+    hpBar.width = 4 * localHp;
     hpBar.height = hpBarBg.height;
-    hpBar.x = GetScreenWidth() - hpBarBg.width;
+    hpBar.x = screenWidth - hpBarBg.width;
     hpBar.y = 0;
     
-    Color color = localPlayer.hp > 60 ? GREEN : localPlayer.hp > 25 ? ORANGE : RED;
-    Color lines = localPlayer.hp > 60 ? DARKGREEN : localPlayer.hp > 25 ? Color {128, 78, 4, 255} : Color {107, 4, 4, 255};
+    Color color = localHp > 60 ? GREEN : localHp > 25 ? ORANGE : RED;
+    Color lines = localHp > 60 ? DARKGREEN : localHp > 25 ? Color {128, 78, 4, 255} : Color {107, 4, 4, 255};
 
     DrawRectangleRec(hpBarBg, BLACK);
     DrawRectangleRec(hpBar, color);
     DrawRectangleLinesEx(hpBarBg, 5, lines);
-    auto hpText = TextFormat("HP: %d", localPlayer.hp);
+    auto hpText = TextFormat("HP: %d", localHp);
     
     DrawText(hpText, (hpBarBg.width - MeasureText(hpText, 20)) / 2 + hpBarBg.x, 4, 20, WHITE);
 
     // Chat bar
     Rectangle chatBar = { 0 };
 
-    chatBar.width = GetScreenWidth();   
+    chatBar.width = screenWidth;
     chatBar.height = 50.f;
     chatBar.x = 0;
-    chatBar.y = GetScreenHeight() - chatBar.height;
+    chatBar.y = screenHeight - chatBar.height;
 
     if (m_chatOpened) {
         GuiSetStyle(TEXTBOX, BORDER_COLOR_PRESSED, 0xFFFFFFFF);
@@ -963,7 +860,7 @@ void Game::render() {
         m_chatOpened ^= 1;
     }
 
-    auto msgY = GetScreenHeight();
+    auto msgY = screenHeight;
 
     for (int i = m_messages.size(); i > 0; i--) {
         auto& msg = m_messages.at(i - 1);
@@ -980,22 +877,23 @@ void Game::render() {
     }
 
     // Drawing equipement
-    float weaponY = GetScreenHeight();
-    if (localPlayer.grenade != GRENADE_NONE) {
+    float weaponY = screenHeight;
+
+    if (localPlayer.getGrenade() != GRENADE_NONE) {
         auto size = rm.getSpriteSize(GRENADE_SPRITE);
         Vector2 destSize = {size.x * 4, size.y * 4};
 
         Rectangle dest = { 0 };
         dest.width = destSize.x;
         dest.height = destSize.y;
-        dest.x = GetScreenWidth() - 120;
-        dest.y = GetScreenHeight() - destSize.y;
+        dest.x = screenWidth - 120;
+        dest.y = screenHeight - destSize.y;
 
         rm.drawSpriteFromSheet(GRENADE_SPRITE, dest, {0, 0}, 0, WHITE);
     }
 
     for (int i = 0; i < WEAPONS_COUNT; i++) {
-        if (localPlayer.inventory.at(i)) {
+        if (localPlayer.hasWeapon(i)) {
             auto sprite = rm.getWeaponSprite((WeaponType) i);
             auto size = rm.getSpriteSize(sprite);
 
@@ -1004,10 +902,10 @@ void Game::render() {
             Rectangle dest = { 0 };
             dest.width = destSize.x;
             dest.height = destSize.y;
-            dest.x = GetScreenWidth() - destSize.x;
+            dest.x = screenWidth - destSize.x;
             dest.y = weaponY - destSize.y;
 
-            Color color = i == localPlayer.currentWeapon ? WHITE : Color {255, 255, 255, 130};
+            Color color = i == weapon ? WHITE : Color {255, 255, 255, 130};
 
             rm.drawSpriteFromSheet(sprite, dest, {0, 0}, 0, color);
 
@@ -1042,14 +940,14 @@ void Game::render() {
             auto fontSize = 30;
             auto text = "You died!";
             auto width = MeasureText(text, fontSize);
-            DrawText(text, (GetScreenWidth() - width) / 2, GetScreenHeight() / 2 - 30 * 3, fontSize, {255, m_alpha, m_alpha, m_alpha});
+            DrawText(text, (screenWidth - width) / 2, screenHeight / 2 - 30 * 3, fontSize, {255, m_alpha, m_alpha, m_alpha});
         } else {
             m_died = false;
         }
     }
     
-    if (localPlayer.hp < 25) {
-        DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {255, 0, 0, 15});
+    if (localHp < 25) {
+        DrawRectangle(0, 0, screenWidth, screenHeight, {255, 0, 0, 15});
     }
 
     if (IsGamepadAvailable(0) && IsGamepadButtonDown(0, GAMEPAD_BUTTON_MIDDLE_LEFT)) {
@@ -1057,12 +955,12 @@ void Game::render() {
     }
     
     // Death screen
-    if (localPlayer.isDied && !m_paused) {
-        DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {0, 0, 0, 150});
+    if (dead && !m_paused) {
+        DrawRectangle(0, 0, screenWidth, screenHeight, {0, 0, 0, 150});
 
         auto text = "You died! Press R to respawn";
 
-        DrawText(text, (GetScreenWidth() - MeasureText(text, 30)) / 2, (GetScreenHeight() - 30) / 2, 30, WHITE);
+        DrawText(text, (screenWidth - MeasureText(text, 30)) / 2, (screenHeight - 30) / 2, 30, WHITE);
     }
 
     // Pause screen
@@ -1070,10 +968,10 @@ void Game::render() {
         float buttonWidth = 200;
         float buttonHeight = 25;
 
-        float x = (GetScreenWidth() - buttonWidth) / 2;
-        float y = (GetScreenHeight() - buttonHeight) / 2;
+        float x = (screenWidth - buttonWidth) / 2;
+        float y = (screenHeight - buttonHeight) / 2;
 
-        DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {0, 0, 0, 150});
+        DrawRectangle(0, 0, screenWidth, screenHeight, {0, 0, 0, 150});
 
         if (GuiButton({x, y, buttonWidth, buttonHeight}, "Return to the game")) {
             m_paused ^= 1;
@@ -1082,8 +980,6 @@ void Game::render() {
         y += buttonHeight * 2 - 10;
 
         if (GuiButton({x, y, buttonWidth, buttonHeight}, "Exit")) {
-            auto& mp = Multiplayer::get();
-
             mp.disconnect();
             m_scene = std::make_shared<MenuScene>();
             m_paused = false;
@@ -1101,6 +997,7 @@ void Game::render() {
 //       Editor
 // --------------------
 void Game::updateEditor() {
+    m_timer.advanceTime();
     auto& localPlayer = getPlayer();
     auto width = GetScreenWidth();
     auto height = GetScreenHeight();
@@ -1108,7 +1005,8 @@ void Game::updateEditor() {
     m_camera.offset = Vector2 { width / 2.0f, height / 2.0f };
     
     if (m_testmode) {
-        m_camera.target = Vector2 {localPlayer.x, localPlayer.y};
+        const auto pos = localPlayer.getPos();
+        m_camera.target = pos;
 
         Vector2 max = GetWorldToScreen2D(Vector2 { WORLD_SIZE, WORLD_SIZE }, m_camera);
         Vector2 min = GetWorldToScreen2D(Vector2 { 0, 0 }, m_camera);
@@ -1122,44 +1020,24 @@ void Game::updateEditor() {
             m_testmode = false;
         }
 
-        localPlayer.onLadder = m_level.GetBlock(std::ceil(localPlayer.x), std::ceil(localPlayer.y)) == LADDER ||
-            m_level.GetBlock(std::floor(localPlayer.x), std::floor(localPlayer.y)) == LADDER;
+        std::array<bool, MovementType::COUNT> input{};
+        input[LEFT] = IsKeyDown(KEY_A);
+        input[RIGHT] = IsKeyDown(KEY_D);
+        input[UP] = IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
+        input[DOWN] = IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN);
+        input[JUMP] = IsKeyDown(KEY_SPACE) ||
+                      (input[UP] && m_level.ladderColumn(pos) < 0 && localPlayer.isOnGround());
 
-        if ((IsKeyDown(KEY_W) || IsKeyDown(KEY_SPACE) ||  IsKeyDown(KEY_UP))) {
-            if (localPlayer.onLadder) {
-                // TODO: Rewrite
-                int playerX = m_level.GetBlock(std::ceil(localPlayer.x), std::ceil(localPlayer.y)) == LADDER ? std::ceil(localPlayer.x) :
-                m_level.GetBlock(std::floor(localPlayer.x), std::floor(localPlayer.y)) == LADDER ? std::floor(localPlayer.x) : 0;
-
-                localPlayer.speed.y = -0.2f;
-                localPlayer.x = playerX;
-            } else if (localPlayer.onGround) {
-                localPlayer.speed.y = -0.3f;
-            }
+        for (int i = 0, ticks = m_timer.getTicks(); i < ticks; ++i) {
+            localPlayer.applyInput(m_level, input);
+            localPlayer.move(m_level);
         }
-
-        if (localPlayer.onLadder && (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))) {
-            int playerX = m_level.GetBlock(std::ceil(localPlayer.x), std::ceil(localPlayer.y)) == LADDER ? std::ceil(localPlayer.x) :
-            m_level.GetBlock(std::floor(localPlayer.x), std::floor(localPlayer.y)) == LADDER ? std::floor(localPlayer.x) : 0;
-
-            localPlayer.speed.y = 0.2f;
-            localPlayer.x = playerX;
-        }
-        if (IsKeyDown(KEY_A)) {
-            localPlayer.speed.x = -0.175f;
-        }
-
-        if (IsKeyDown(KEY_D)) {
-            localPlayer.speed.x = 0.175f;
-        }
-
-        updatePlayer();
     } else {
         m_camera.target = Vector2 {m_cameraPos.x, m_cameraPos.y};
         Rectangle bg = { 0 };   
         bg.width = 200.f;
-        bg.height = GetScreenHeight();
-        bg.x = GetScreenWidth() - bg.width;
+        bg.height = height;
+        bg.x = width - bg.width;
         bg.y = 0;
 
         Vector2 max = GetWorldToScreen2D(Vector2 { WORLD_SIZE + (bg.width / m_camera.zoom + 2), WORLD_SIZE }, m_camera);
@@ -1226,14 +1104,14 @@ void Game::updateEditor() {
         static int ticksBlocks = 0;
 
         if (!IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && prevRight && !CheckCollisionPointRec(mousePos, bg) && ticksBlocks == 0) {
-            if (m_level.GetBlock(worldMousei.x, worldMousei.y)) {
-                addElement(StackElement {.removed = true, .type = (Block)m_level.GetBlock(worldMousei.x, worldMousei.y), .position = worldMousei});
+            if (const auto block = m_level.GetBlock(worldMousei.x, worldMousei.y)) {
+                addElement(StackElement {.removed = true, .type = (Block)block, .position = worldMousei});
                 m_level.setBlock(AIR, worldMousei.x, worldMousei.y);
             } else if (m_level.containsCollectible(worldMousei)) {
                 addElement(StackElement {.removed = true, .type = m_level.getCollectible(worldMousei), .position = worldMousei});
                 m_level.removeCollectible(worldMousei);
-            } else if (m_level.GetBackgroundBlock(worldMousei.x, worldMousei.y)) {
-                addElement(StackElement {.removed = true, .type = (Block)m_level.GetBackgroundBlock(worldMousei.x, worldMousei.y), .position = worldMousei, .background = true});
+            } else if (const auto background = m_level.GetBackgroundBlock(worldMousei.x, worldMousei.y)) {
+                addElement(StackElement {.removed = true, .type = (Block)background, .position = worldMousei, .background = true});
                 m_level.setBackgroundBlock(AIR, worldMousei.x, worldMousei.y);
             } else if (m_level.containsSpawnpoint(worldMousei)) {
                 addElement(StackElement {.removed = true, .type = Block::BLOCKS_COUNT, .position = worldMousei});
@@ -1373,7 +1251,11 @@ void Game::updateEditor() {
 }
 
 void Game::renderEditor() {
+    const auto screenWidth = GetScreenWidth();
+    const auto screenHeight = GetScreenHeight();
     auto& localPlayer = getPlayer();
+    const auto playerPos = localPlayer.getPos();
+    const auto localHat = localPlayer.getHat();
     auto mousePos = GetMousePosition();
 
     Vector2 worldMouse = GetScreenToWorld2D(mousePos, m_camera);
@@ -1384,7 +1266,7 @@ void Game::renderEditor() {
 
     ClearBackground({4, 4, 50, 255});
 
-    Vector2 gunPos = {localPlayer.x + 0.5f, localPlayer.y + 0.5f};
+    Vector2 gunPos = {playerPos.x + 0.5f, playerPos.y + 0.5f};
 
     Vector2 direction = Vector2Subtract(worldMouse, gunPos);
     
@@ -1396,13 +1278,14 @@ void Game::renderEditor() {
         m_level.render();
     
         if (m_testmode) {
-            rm.drawSpriteFromSheet(PLAYER_SPRITE, {localPlayer.x, localPlayer.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
+            rm.drawSpriteFromSheet(PLAYER_SPRITE, {playerPos.x, playerPos.y, 1.f, 1.f}, {0, 0}, 0, WHITE, flip);
 
-            if (localPlayer.hat != NONE_HAT) {
-                auto& hatPos = rm.getHatPos(localPlayer.hat);
-                auto& hatSize = rm.getSpriteSize(rm.getHatSprite(localPlayer.hat));
+            if (localHat != NONE_HAT) {
+                const auto hatSprite = rm.getHatSprite(localHat);
+                const auto hatPos = rm.getHatPos(localHat);
+                const auto hatSize = rm.getSpriteSize(hatSprite);
 
-                rm.drawSpriteFromSheet(rm.getHatSprite(localPlayer.hat), {localPlayer.x + hatPos.x / 8, localPlayer.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
+                rm.drawSpriteFromSheet(hatSprite, {playerPos.x + hatPos.x / 8, playerPos.y + hatPos.y / 8, hatSize.x / 8.f, hatSize.y / 8.f},
                 {0, 0}, 0, WHITE, flip);
             }
         } else {
@@ -1417,8 +1300,8 @@ void Game::renderEditor() {
 
         Rectangle bg = { 0 };
         bg.width = 300.f;
-        bg.height = GetScreenHeight();
-        bg.x = GetScreenWidth() - bg.width;
+        bg.height = screenHeight;
+        bg.x = screenWidth - bg.width;
         bg.y = 0;
 
         DrawRectangleRec({bg}, {10, 10, 10, 255});
@@ -1506,11 +1389,14 @@ void Game::renderEditor() {
                 switch (i) {
                     // PLAY
                     case 0: {
-                        if (m_level.getSpawnpoints().size() > 0) {
+                        const auto& spawns = m_level.getSpawnpoints();
+                        
+                        if (!spawns.empty()) {
                             m_testmode = true;
 
-                            localPlayer.x = m_level.getSpawnpoints().at(0).x;
-                            localPlayer.y = m_level.getSpawnpoints().at(0).y;
+                            localPlayer.setPos(spawns.front());
+                            localPlayer.setVelocity({});
+                            localPlayer.setOnLadder(false);
                         }    
                         break;
                     }
@@ -1545,8 +1431,8 @@ void Game::renderEditor() {
         if (m_blocks) {
             const int bgX = 75;
             const int bgY = 75;
-            const int bgWidth = GetScreenWidth() - 75 * 2;
-            const int bgHeight = GetScreenHeight() - 75 * 2;
+            const int bgWidth = screenWidth - 75 * 2;
+            const int bgHeight = screenHeight - 75 * 2;
 
             DrawRectangle(bgX, bgY, bgWidth, bgHeight, {0, 0, 0, 100});
 

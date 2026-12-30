@@ -84,8 +84,9 @@ void Multiplayer::update() {
                 const auto& player = Game::get().getPlayer();
                 
                 LoginPacket login{};
-                std::copy_n(player.nickname.data(), std::min(player.nickname.size(), sizeof(login.username) - 1), login.username);
-                login.hat = player.hat;
+                const auto& nickname = player.getNickname();
+                std::copy_n(nickname.data(), std::min(nickname.size(), sizeof(login.username) - 1), login.username);
+                login.hat = player.getHat();
                 
                 sendPacket(reinterpret_cast<char*>(&login), sizeof(login), true);
                 break;
@@ -125,6 +126,7 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
     // printf("Handling new packet with header %d... \n", header);
 
     auto& game = Game::get();
+    auto& level = game.getLevel();
 
     // NOTE: Because ENet has big fucking scructure of packet, maybe better if we merge some headers
     switch(header) {
@@ -173,17 +175,15 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
                 auto isDead = *(uint8_t*)bytes;
                 bytes++;
 
-                auto p = Player {
-                    .x = x,
-                    .y = y,
-                    .hp = hp,
-                    .hat = hat,
-                    .nickname = name,
-                };
+                Player p;
+                p.setHp(hp);
+                p.setHat(hat);
+                p.setNickname(name);
 
-                p.isDied = isDead;
+                p.setPos({x, y});
+                p.setDead(isDead);
 
-                game.getLevel().addPlayer(id, p);
+                level.addPlayer(id, p);
             }
 
             break;
@@ -192,23 +192,20 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
         case Header::ADDPLAYER: {
             AddPlayerPacket* pack = reinterpret_cast<AddPlayerPacket*>(packet->data);
 
-            if (pack->nickname == game.getPlayer().nickname) {
+            if (pack->nickname == game.getPlayer().getNickname()) {
                 game.setMyId(pack->peerId);
 
-                game.getPlayer().x = pack->position.x;
-                game.getPlayer().y = pack->position.y;
+                game.getPlayer().setPos(pack->position);
             } else {
-                auto p = Player {
-                    .x = pack->position.x,
-                    .y = pack->position.y,
-                    .hp = pack->hp,
-                    .hat = pack->hat,
-                    .isDied = pack->isDied,
-                    .currentWeapon = pack->currentWeapon,
-                    .nickname = pack->nickname
-                };
+                Player p;
+                p.setHp(pack->hp);
+                p.setHat(pack->hat);
+                p.setDead(pack->isDied);
+                p.setCurrentWeapon(pack->currentWeapon);
+                p.setNickname(pack->nickname);
 
-                game.getLevel().addPlayer(pack->peerId, p);
+                p.setPos(pack->position);
+                level.addPlayer(pack->peerId, p);
             }
 
             break;
@@ -223,7 +220,7 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
         case Header::REMOVEPLAYER: {
             RemovePlayerPacket* pack = reinterpret_cast<RemovePlayerPacket*>(packet->data);
 
-            if (pack->id != game.getMyId()) game.getLevel().removePlayer(pack->id);
+            if (pack->id != game.getMyId()) level.removePlayer(pack->id);
 
             break;
         }
@@ -231,9 +228,8 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
         case Header::ADDBULLET: {
             AddBulletPacket* pack = reinterpret_cast<AddBulletPacket*>(packet->data);
 
-            game.getLevel().addBullet({
-                pack->position,
-                pack->velocity,
+            level.addBullet({
+                pack->position, pack->velocity,
                 pack->id,
                 pack->angle * RAD2DEG
             });
@@ -243,15 +239,15 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::REMOVEBULLET: {
             RemoveBulletPacket* pack = reinterpret_cast<RemoveBulletPacket*>(packet->data);
-            game.getLevel().removeBullet(pack->bulletId);
+            level.removeBullet(pack->bulletId);
             break;
         }
 
         case Header::UPDATEWEAPON: {
             UpdateWeaponPacket* pack = reinterpret_cast<UpdateWeaponPacket*>(packet->data);
 
-            if (game.getLevel().getPlayers().contains(pack->id)) {
-                game.getLevel().getPlayer(pack->id).currentWeapon = pack->index;
+            if (auto* player = level.findPlayer(pack->id)) {
+                player->setCurrentWeapon(pack->index);
             }
 
             break;
@@ -265,7 +261,7 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         // TODO: Replace with struct or smth better :P
         case Header::LEVEL: {
-            if (game.getLevel().loadFromPacket(packet->data, packet->dataLength)) {
+            if (level.loadFromPacket(packet->data, packet->dataLength)) {
                 game.setLoaded(true);
             }
             break;
@@ -274,19 +270,20 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
         case Header::UPDATECOLLECTIBLE: {
             // NOTE: Maybe we can send just index?
             UpdateCollectiblePacket* pack = reinterpret_cast<UpdateCollectiblePacket*>(packet->data);
-            game.getLevel().editCollectible(pack->position, pack->type);
+            level.editCollectible(pack->position, pack->type);
             break;
         };
 
         case Header::SETSCORE: {
             ScorePacket* pack = reinterpret_cast<ScorePacket*>(packet->data);
-            if (pack->deadId == game.getMyId()) {
+            const auto myId = game.getMyId();
+            if (pack->deadId == myId) {
                 game.setMyDied(true);
             } else {
                 game.setDied(pack->deadId, true);
             }
 
-            if (pack->killerId == game.getMyId()) {
+            if (pack->killerId == myId) {
                 game.addNotification(pack->score);
             } else {
                 game.setScore(pack->killerId, pack->score);
@@ -330,41 +327,39 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::ADDGRENADE: {
             AddGrenadePacket* pack = reinterpret_cast<AddGrenadePacket*>(packet->data);
-            Grenade grenade = {
-                .velocity = pack->velocity,
-                .pos = pack->position,
-                .id = pack->id,
-            };
+            Grenade grenade{};
+            grenade.setPos(pack->position);
+            grenade.setVelocity(pack->velocity);
+            grenade.setId(pack->id);
 
-            game.getLevel().addGrenade(grenade);
+            level.addGrenade(grenade);
 
             break;
         }
 
         case Header::ADDGRENADEINVENTORY: {
             AddGrenadeInventoryPacket* pack = reinterpret_cast<AddGrenadeInventoryPacket*>(packet->data);
-            game.getPlayer().grenade = pack->type;
+            game.getPlayer().setGrenade(pack->type);
             break;
         }
 
         case Header::REMOVEGRENADE: {
             RemoveGrenadePacket* pack = reinterpret_cast<RemoveGrenadePacket*>(packet->data);
-            game.getLevel().removeGrenade(pack->grenadeId);
+            level.removeGrenade(pack->grenadeId);
             break;
         }
 
         case Header::REVIVE: {
             RevivePacket* pack = reinterpret_cast<RevivePacket*>(packet->data);
 
-            if (pack->id != game.getMyId()) {
-                game.setHp(pack->id, 100);
-                game.setDied(pack->id, false);
-                game.updatePlayerPos(pack->id, pack->position.x, pack->position.y);
-            } else {
-                game.getPlayer().x = pack->position.x;
-                game.getPlayer().y = pack->position.y;
-                game.getPlayer().hp = 100;
-                game.setMyDied(false);
+            if (auto* player = level.findPlayer(pack->id)) {
+                player->setPos(pack->position);
+                if (pack->id == game.getMyId()) {
+                    game.setMyDied(false);
+                } else {
+                    player->setHp(100);
+                    player->setDead(false);
+                }
             }
 
             break;

@@ -4,17 +4,18 @@
 #include <ResourceManager.hpp>
 
 void MenuScene::setHatBounds(Hat hat) {
-    auto& game = Game::get();
     auto& rm = ResourceManager::get();
-
-    auto& size = rm.getSpriteSize(rm.getHatSprite(game.getPlayer().hat));
+    const auto sprite = rm.getHatSprite(hat);
+    const auto size = rm.getSpriteSize(sprite);
+    const auto playerBounds = m_player.getBounds();
+    const auto offset = rm.getHatPos(hat);
     auto bounds = m_hat.getBounds();
     bounds.width = size.x * 6;
     bounds.height = size.y * 6;
-    bounds.y = m_player.getBounds().y + rm.getHatPos(hat).y * 6;
-    bounds.x = m_player.getBounds().x + rm.getHatPos(hat).x * 6;
+    bounds.y = playerBounds.y + offset.y * 6;
+    bounds.x = playerBounds.x + offset.x * 6;
 
-    m_hat.setSpriteId(rm.getHatSprite(game.getPlayer().hat)); 
+    m_hat.setSpriteId(sprite);
     m_hat.setBounds(bounds);
 }
 
@@ -23,13 +24,16 @@ MenuScene::MenuScene() : m_play("Play online"), m_editor("Editor mode"), m_hat(S
 
     auto& game = Game::get();
 
-    Rectangle bounds = {(GetScreenWidth() - 200.f) / 2.f, (GetScreenHeight() - 22.f) / 2.f, 200.f, 22.f};
+    const auto screenWidth = GetScreenWidth();
+    const auto screenHeight = GetScreenHeight();
+    Rectangle bounds = {(screenWidth - 200.f) / 2.f, (screenHeight - 22.f) / 2.f, 200.f, 22.f};
     m_username.setBounds(bounds);
-    m_username.setString(game.getPlayer().nickname);
+    const auto& player = game.getPlayer();
+    m_username.setString(player.getNickname());
     registerElement(&m_username);
 
     // TODO: Label for hats choose
-    Rectangle image = {(GetScreenWidth() - 48.f) / 2.f, (GetScreenHeight() - 48.f) / 2.f - 40.f - 48.f, 48.f, 48.f};
+    Rectangle image = {(screenWidth - 48.f) / 2.f, (screenHeight - 48.f) / 2.f - 40.f - 48.f, 48.f, 48.f};
     m_player.setBounds(image);
     
     Rectangle arrow = {image.x + image.width + 24.f, image.y + 12.f, 24.f, 24.f};
@@ -43,7 +47,7 @@ MenuScene::MenuScene() : m_play("Play online"), m_editor("Editor mode"), m_hat(S
     image.y -= 48.f;
     registerElement(&m_player);
 
-    setHatBounds(game.getPlayer().hat);
+    setHatBounds(player.getHat());
     registerElement(&m_hat);
 
     bounds.y += bounds.height + 10.f;
@@ -64,14 +68,7 @@ void MenuScene::textEdited(Gui::Textbox* textbox, std::string str) {
     auto& game = Game::get();
 
     if (textbox == &m_username) {
-        auto endPos = str.find('\0');
-
-        if (endPos != std::string::npos) {
-            game.getPlayer().nickname = str.substr(0, endPos);
-        } else {
-            game.getPlayer().nickname = str;
-        }
-
+        game.getPlayer().setNickname(str.substr(0, str.find('\0')));
         return;
     }
 }
@@ -79,16 +76,9 @@ void MenuScene::buttonClicked(Gui::Button* button) {
     auto& game = Game::get();
 
     if (button == &m_play) {
-        if (!m_ip.getString().empty()) {
-            std::string lastServer = "";
-
-            auto endPos = m_ip.getString().find('\0');
-            if (endPos != std::string::npos) {
-                lastServer = m_ip.getString().substr(0, endPos);
-            } else {
-                lastServer = m_ip.getString();
-            }
-            
+        const auto address = m_ip.getString();
+        if (!address.empty()) {
+            const auto lastServer = address.substr(0, address.find('\0'));
             game.exitEditor();
             game.setGameplayCursor(true);
             game.connectToServer(lastServer);
@@ -104,30 +94,11 @@ void MenuScene::buttonClicked(Gui::Button* button) {
         return;
     }
 
-    if (button == &m_arrowLeft) {
-        auto& rm = ResourceManager::get();
-        auto& hat = game.getPlayer().hat;
-
-        if (hat - 1 < 0) {
-            hat = (Hat)(HATS_COUNT - 1);
-        } else {
-            hat = (Hat)(hat - 1);
-        }
-
-        setHatBounds(hat);
-        return;
-    }
-
-    if (button == &m_arrowRight) {
-        auto& rm = ResourceManager::get();
-        auto& hat = game.getPlayer().hat;
-
-        hat = (Hat)(hat + 1);
-        
-        if (hat >= HATS_COUNT) {
-            hat = NONE_HAT;
-        }
-
+    if (button == &m_arrowLeft || button == &m_arrowRight) {
+        auto& player = game.getPlayer();
+        const int step = button == &m_arrowLeft ? -1 : 1;
+        const auto hat = static_cast<Hat>((player.getHat() + step + HATS_COUNT) % HATS_COUNT);
+        player.setHat(hat);
         setHatBounds(hat);
         return;
     }  
@@ -136,11 +107,13 @@ void MenuScene::buttonClicked(Gui::Button* button) {
 void MenuScene::onScreenSizeChange() {
     auto& game = Game::get();
 
-    Rectangle bounds = {(GetScreenWidth() - 200.f) / 2.f, (GetScreenHeight() - 22.f) / 2.f, 200.f, 22.f};
+    const auto screenWidth = GetScreenWidth();
+    const auto screenHeight = GetScreenHeight();
+    Rectangle bounds = {(screenWidth - 200.f) / 2.f, (screenHeight - 22.f) / 2.f, 200.f, 22.f};
     m_username.setBounds(bounds);
 
     // TODO: Label for hats choose
-    Rectangle image = {(GetScreenWidth() - 48.f) / 2.f, (GetScreenHeight() - 48.f) / 2.f - 40.f - 48.f, 48.f, 48.f};
+    Rectangle image = {(screenWidth - 48.f) / 2.f, (screenHeight - 48.f) / 2.f - 40.f - 48.f, 48.f, 48.f};
     m_player.setBounds(image);
     
     Rectangle arrow = {image.x + image.width + 24.f, image.y + 12.f, 24.f, 24.f};
@@ -151,7 +124,7 @@ void MenuScene::onScreenSizeChange() {
 
     image.y -= 48.f;
 
-    setHatBounds(game.getPlayer().hat);
+    setHatBounds(game.getPlayer().getHat());
 
     bounds.y += bounds.height + 10.f;
     m_ip.setBounds(bounds);

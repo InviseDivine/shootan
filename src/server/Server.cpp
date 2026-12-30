@@ -57,7 +57,8 @@ int Server::update() {
     while (true) {
         m_timer.advanceTime();
         
-        for (uint32_t i = 0; i < m_timer.getTicks(); i++) {
+        const auto ticks = m_timer.getTicks();
+        for (uint32_t i = 0; i < ticks; i++) {
             m_level.update();
         }
         
@@ -81,12 +82,14 @@ int Server::update() {
                 case ENET_EVENT_TYPE_DISCONNECT_TIMEOUT: {
                     auto disconnected = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(event.peer->data));
                     m_clients.erase(disconnected);
-                    if (!m_level.getPlayers().contains(disconnected)) break;
+                    
+                    const auto* player = m_level.findPlayer(disconnected);
+                    
+                    if (!player) break;
 
-                    const auto& player = m_level.getPlayer(disconnected);
                     const bool timeout = event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT;
                     
-                    sendServerMessage(std::format("{} disconnected from the server{}", player.nickname, timeout ? " due to timeout" : ""));
+                    sendServerMessage(std::format("{} disconnected from the server{}", player->getNickname(), timeout ? " due to timeout" : ""));
                     
                     m_level.removePlayer(disconnected);
 

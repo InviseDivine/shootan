@@ -20,15 +20,14 @@ public:
     }
 
     void updatePlayerPos(uint32_t id, float x, float y) {
-        if (m_level.getPlayers().contains(id)) {
-            m_level.getPlayers().at(id).x = x;
-            m_level.getPlayers().at(id).y = y;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setPos({x, y});
         }
     }
     void setMyId(uint32_t id);
     uint32_t getMyId() { return m_myId; }
     Player& getPlayer() { return m_level.getPlayer(m_myId); }
-    void addWeapon(WeaponType weaponID) { getPlayer().inventory.at(weaponID) = true; }
+    void addWeapon(WeaponType weaponID) { getPlayer().setWeaponOwned(weaponID, true); }
     
     ClientLevel& getLevel() { return m_level; }
     
@@ -38,18 +37,18 @@ public:
     void sendMovePacket();
     
     void setScore(uint32_t id, uint32_t score) {
-        if (m_level.getPlayers().contains(id)) {
-            m_level.getPlayers().at(id).score = score;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setScore(score);
         }
     }
     void setHp(uint32_t id, int hp) { 
-        if (m_level.getPlayers().contains(id)) {
-            m_level.getPlayers().at(id).hp = hp;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setHp(hp);
         }
     }
     void setAngle(uint32_t id, float angle) { 
-        if (m_level.getPlayers().contains(id)) {
-            m_level.getPlayers().at(id).angle = angle; 
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setAngle(angle);
         } 
     }
 
@@ -87,21 +86,22 @@ public:
     Vector2 getCursorPos() { return m_cursorPos; }
 
     void setDied(uint32_t id, bool died) { 
-        if (m_level.getPlayers().contains(id)) {
-            m_level.getPlayers().at(id).isDied = died;
+        if (auto* player = m_level.findPlayer(id)) {
+            player->setDead(died);
         }
     }
     void setMyDied(bool died) {
-        getPlayer().isDied = died; 
+        auto& player = getPlayer();
+        player.setDead(died);
 
         if (died) {
             m_alpha = 255;
             m_died = true;
             m_diedTicks = 200.f;
 
-            getPlayer().hp = 0;
+            player.setHp(0);
         } else {
-            getPlayer().hp = 100;
+            player.setHp(100);
         }
     }
 
@@ -110,7 +110,6 @@ public:
     Vector2 getRightStickAxis() const;
     Vector2 getLeftStickAxis ()  const;
 private:
-    float m_coyotTime = 120.f;
     std::array<bool, MovementType::COUNT> m_type;
 
     // MovementType m_type = MovementType::NONE;
@@ -197,7 +196,6 @@ private:
     void update();
     void render();
 
-    void updateMovement();
     
     void drawScore();
 

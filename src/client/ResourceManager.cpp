@@ -29,7 +29,8 @@ void ResourceManager::init() {
 }
 
 const Vector2 ResourceManager::getSpriteSize(Sprite index) {
-    return {getSrc(index).width, getSrc(index).height};
+    const auto src = getSrc(index);
+    return {src.width, src.height};
 }
 
 void ResourceManager::drawBlock(Block block, Rectangle dest, Color color) {

@@ -10,7 +10,8 @@
 #define Vector2Equal(a, b) (a.x == b.x && a.y == b.y)
 
 bool CheckCollisionPlayerPoint(Vector2 point, const Player& player) {
-    return point.x >= player.x && point.x < player.x + 1.f && point.y >= player.y && point.y < player.y + 1.f;
+    const auto pos = player.getPos();
+    return point.x >= pos.x && point.x < pos.x + 1.f && point.y >= pos.y && point.y < pos.y + 1.f;
 }
 
 Level::Level() : m_gen(std::random_device{}()), m_scoreLimit(10) {}
@@ -173,46 +174,55 @@ void Level::removeSpawnpoint(Vector2 pos) {
 }
 
 void Level::removeBullet(uint32_t id) {
-    std::erase_if(m_bullets, [id](const Bullet& bullet) { return bullet.id == id; });
+    std::erase_if(m_bullets, [id](const Bullet& bullet) { return bullet.getId() == id; });
 }
 
 void Level::removeGrenade(uint32_t id) {
-    std::erase_if(m_grenades, [id](const Grenade& grenade) { return grenade.id == id; });
+    std::erase_if(m_grenades, [id](const Grenade& grenade) { return grenade.getId() == id; });
 }
 
 void Level::updatePrediction() {
     for (auto& bullet : m_bullets) {
-        bullet.pos.x += bullet.velocity.x;
-        bullet.pos.y += bullet.velocity.y;
+        bullet.move();
     }
 
     for (auto& grenade : m_grenades) {
-        const auto type = grenade.grenadeId == GRENADE_NONE ? GRENADE_COMMON : grenade.grenadeId;
-        moveGrenade(grenade, grenades.at(type - 1).burstRadius, 25);
+        grenade.move(*this);
     }
 }
 
 bool Level::collect(uint32_t id, Player& player, CollectibleType type) {
     switch (type) {
-        case MEDKIT:
-            if (player.hp >= 100) return false;
-            player.hp = std::min(100, player.hp + 15);
-            m_events->onHealthChanged(id, player.hp);
+        case MEDKIT: {
+            const auto hp = player.getHp();
+
+            if (hp >= 100) return false;
+            
+            const auto healed = std::min(100, hp + 15);
+            
+            player.setHp(healed);
+            m_events->onHealthChanged(id, healed);
+            
             break;
+        }
 
         case SHOTGUN_COLLECT:
         case SNIPER_COLLECT: {
             auto weapon = type == SHOTGUN_COLLECT ? SHOTGUN : SNIPER_RIFLE;
-            if (player.inventory.at(weapon)) return false;
-            player.inventory.at(weapon) = true;
+
+            if (player.hasWeapon(weapon)) return false;
+            
+            player.setWeaponOwned(weapon, true);
             m_events->onWeaponAdded(id, weapon);
             break;
         }
 
         case GRENADE_COLLECT:
-            if (player.grenade != GRENADE_NONE) return false;
-            player.grenade = GRENADE_COMMON;
-            m_events->onGrenadeAdded(id, player.grenade);
+            if (player.getGrenade() != GRENADE_NONE) return false;
+
+            player.setGrenade(GRENADE_COMMON);
+            m_events->onGrenadeAdded(id, GRENADE_COMMON);
+
             break;
 
         default:
@@ -224,18 +234,17 @@ bool Level::collect(uint32_t id, Player& player, CollectibleType type) {
 
 void Level::restartGame() {
     for (auto& [id, player] : m_players) {
-        player.score = 0;
+        player.setScore(0);
 
         auto pos = getRandomSpawn();
-        player.x = pos.x;
-        player.y = pos.y;
+        player.setPos(pos);
         
         m_events->onPlayerMoved(id, pos);
         
-        player.inventory = {true};
-        player.reload = {};
-        player.hp = 100;
-        player.currentWeapon = WeaponType::GUN;
+        player.resetInventory();
+        player.resetReloads();
+        player.setHp(100);
+        player.setCurrentWeapon(WeaponType::GUN);
         
         m_events->onRoundChanged(0);
     }
@@ -246,31 +255,36 @@ void Level::damage(uint32_t id, Player& victim, uint32_t ownerId, int amount, fl
     if (owner == m_players.end()) return;
 
     auto& attacker = owner->second;
-    victim.hp -= amount;
+    const auto hp = victim.getHp() - amount;
+
+    victim.setHp(hp);
     m_events->onDamageDealt(ownerId, id, amount);
 
-    if (victim.hp > 0) {
-        m_events->onHealthChanged(id, victim.hp);
+    if (hp > 0) {
+        m_events->onHealthChanged(id, hp);
         return;
     }
 
-    victim.isDied = true;
+    victim.setDead(true);
+
+    const auto& attackerName = attacker.getNickname();
+    auto score = attacker.getScore();
     
     if (!m_roundEnd) {
         if (ownerId == id) {
-            if (attacker.score > 0) --attacker.score;
-            m_events->onMessage(std::format("{} killed himself with grenade", attacker.nickname));
+            if (score > 0) attacker.setScore(--score);
+            m_events->onMessage(std::format("{} killed himself with grenade", attackerName));
         } else {
-            ++attacker.score;
-            m_events->onMessage(std::format("{} killed by {}", victim.nickname, attacker.nickname));
+            attacker.setScore(++score);
+            m_events->onMessage(std::format("{} killed by {}", victim.getNickname(), attackerName));
         }
 
-        m_events->onScoreChanged(ownerId, id, attacker.score);
+        m_events->onScoreChanged(ownerId, id, score);
     }
 
-    if (ownerId != id && attacker.score >= m_scoreLimit) {
+    if (ownerId != id && score >= m_scoreLimit) {
         m_events->onRoundChanged(ownerId);
-        m_events->onMessage(std::format("{} wins!", attacker.nickname));
+        m_events->onMessage(std::format("{} wins!", attackerName));
         m_roundEnd = true;
         m_ticksEnd = restartDelay;
     }
@@ -298,7 +312,7 @@ void Level::update() {
                 continue;
             }
 
-            if (!player.isDied && CheckCollisionPlayerPoint(coll.pos, player)) {
+            if (!player.isDead() && CheckCollisionPlayerPoint(coll.pos, player)) {
                 if (!collect(id, player, coll.type)) continue;
                 coll.respawnTime = 600.f;
             }
@@ -311,90 +325,121 @@ void Level::update() {
     }
 
     std::erase_if(m_bullets, [&](Bullet& bullet) {
-        for (auto& [id, player] : m_players) {
-            if (bullet.owner != id && !player.isDied && CheckCollisionPlayerPoint(bullet.pos, player)) {
-                damage(id, player, bullet.owner, weapons.at(bullet.weaponId).damage, 10 * TICKS);
-                m_events->onBulletRemoved(bullet.id);
-                return true;
-            }
+        const auto pos = bullet.getPos();
+        const auto ownerId = bullet.getOwner();
+        const auto bulletId = bullet.getId();
+        const auto lifeTime = bullet.getLifeTime();
 
-            auto block = GetBlock(bullet.pos.x, bullet.pos.y);
-            
-            if (bullet.lifeTime <= 0 || (block && block != LADDER)) {
-                m_events->onBulletRemoved(bullet.id);
+        for (auto& [id, player] : m_players) {
+            if (ownerId != id && !player.isDead() && CheckCollisionPlayerPoint(pos, player)) {
+                damage(id, player, ownerId, weapons.at(bullet.getWeaponId()).damage, 10 * TICKS);
+                m_events->onBulletRemoved(bulletId);
                 return true;
             }
         }
 
-        bullet.pos.x += bullet.velocity.x;
-        bullet.pos.y += bullet.velocity.y;
-        bullet.lifeTime -= 1.f;
+        if (lifeTime <= 0 || isSolid(int(pos.x), int(pos.y))) {
+            m_events->onBulletRemoved(bulletId);
+            return true;
+        }
+
+        bullet.move();
+        bullet.setLifeTime(lifeTime - 1.f);
         
         return false;
     });
 
     for (auto& [id, player] : m_players) {
-        for (auto& reload : player.reload) {
-            if (reload > 0) reload -= 1.f;
-        }
+        player.tickReloads();
     }
 
     std::erase_if(m_grenades, [&](Grenade& grenade) {
-        const auto& stats = grenades.at(grenade.grenadeId - 1);
+        const auto& stats = grenades.at(grenade.getGrenadeId() - 1);
 
-        moveGrenade(grenade, stats.burstRadius, 10);
+        grenade.move(*this);
         
-        grenade.lifeTime -= 1.f;
-        if (grenade.lifeTime > 0) return false;
+        const auto remaining = grenade.getLifeTime() - 1.f;
+        grenade.setLifeTime(remaining);
+        if (remaining > 0) return false;
 
-        int minY = grenade.pos.y - stats.burstRadius;
-        int minX = grenade.pos.x - stats.burstRadius;
-        int maxY = grenade.pos.y + stats.burstRadius;
-        int maxX = grenade.pos.x + stats.burstRadius;
+        const auto pos = grenade.getPos();
+        const auto ownerId = grenade.getOwner();
+
+        int minY = pos.y - stats.burstRadius;
+        int minX = pos.x - stats.burstRadius;
+        int maxY = pos.y + stats.burstRadius;
+        int maxX = pos.x + stats.burstRadius;
         
         for (int y = minY; y < maxY; ++y) {
             for (int x = minX; x < maxX; ++x) {
                 for (auto& [id, player] : m_players) {
-                    if (!player.isDied && int(player.x) == x && int(player.y) == y) {
-                        damage(id, player, grenade.owner, stats.damage, 500.f);
+                    const auto playerPos = player.getPos();
+                    if (!player.isDead() && int(playerPos.x) == x && int(playerPos.y) == y) {
+                        damage(id, player, ownerId, stats.damage, 500.f);
                     }
                 }
             }
         }
         
-        m_events->onGrenadeRemoved(grenade.id);
+        m_events->onGrenadeRemoved(grenade.getId());
         return true;
     });
 }
 
-void Level::moveGrenade(Grenade& grenade, int radius, size_t maxBlocks) {
-    grenade.velocity.y += 0.02f;
+bool Level::isSolid(int x, int y) const {
+    const auto block = GetBlock(x, y);
+    return block != AIR && block != LADDER;
+}
 
-    auto blocks = getBlocksAround(grenade.pos, radius, maxBlocks);
-    Rectangle box{grenade.pos.x, grenade.pos.y, 0.5f, 0.5f};
+int Level::ladderColumn(Vector2 pos) const {
+    int right = int(std::ceil(pos.x));
+    int left = int(std::floor(pos.x));
 
-    float x = grenade.velocity.x;
-    for (auto block : blocks) {
-        x = ClipX({block.x, block.y, 1.f, 1.f}, box, x);
-    }
-
-    float nextX = grenade.pos.x + x;
-    if (nextX >= 0 && nextX < WORLD_SIZE - 1) {
-        box.x = grenade.pos.x = nextX;
-    }
-
-    float y = grenade.velocity.y;
-    for (auto block : blocks) {
-        y = ClipY({block.x, block.y, 1.f, 1.f}, box, y);
-    }
-
-    grenade.pos.y += y;
+    if (GetBlock(right, int(std::ceil(pos.y))) == LADDER) return right;
+    if (GetBlock(left, int(std::floor(pos.y))) == LADDER) return left;
     
-    if (grenade.velocity.x != x) grenade.velocity.x *= -1;
-    if (grenade.velocity.x > -0.05f && grenade.velocity.x < 0.05f) grenade.velocity.x = 0;
-    
-    grenade.velocity.x *= 0.95f;
-    grenade.velocity.y *= 0.99f;
+    return -1;
+}
+
+float Level::clipAxis(Rectangle box, float distance, Axis axis) const {
+    const float dx = axis == Axis::X ? distance : 0.f;
+    const float dy = axis == Axis::Y ? distance : 0.f;
+    const int x0 = int(std::clamp(box.x + std::min(dx, 0.f), 0.f, float(WORLD_SIZE)));
+    const int y0 = int(std::clamp(box.y + std::min(dy, 0.f), 0.f, float(WORLD_SIZE)));
+    const int x1 = int(std::ceil(std::clamp(box.x + box.width + std::max(dx, 0.f), 0.f, float(WORLD_SIZE))));
+    const int y1 = int(std::ceil(std::clamp(box.y + box.height + std::max(dy, 0.f), 0.f, float(WORLD_SIZE))));
+
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            if (!isSolid(x, y)) continue;
+
+            const Rectangle block{float(x), float(y), 1.f, 1.f};
+
+            if (axis == Axis::X) {
+                distance = ClipX(block, box, distance);
+            } else {
+                distance = ClipY(block, box, distance);
+            }
+        }
+    }
+    return distance;
+}
+
+Vector2 Level::clipMovement(Rectangle box, Vector2 delta) const {
+    if (delta.x != 0.f) {
+        delta.x = clipAxis(box, delta.x, Axis::X);
+        const float nextX = box.x + delta.x;
+
+        if (nextX < 0.f || nextX >= WORLD_SIZE - 1) delta.x = 0.f;
+        
+        box.x += delta.x;
+    }
+
+    if (delta.y != 0.f) {
+        delta.y = clipAxis(box, delta.y, Axis::Y);
+    }
+
+    return delta;
 }
 
 bool Level::read(const std::string& filepath) {
@@ -447,26 +492,4 @@ bool Level::write(const std::string& filepath) const {
     }
     
     return world.good();
-}
-
-std::vector<Vector2> Level::getBlocksAround(Vector2 pos, int radius, size_t maxBlocks) {
-    std::vector<Vector2> blocksAround;
-
-    for (int yy = (int)pos.y - radius; yy <= (int)(pos.y + radius); yy++) {
-        for (int xx = (int)pos.x - radius; xx <= (int)(pos.x + radius); xx++) {
-            if (GetBlock(xx, yy)) {
-                if (GetBlock(xx, yy) == LADDER) {
-                    continue;
-                }
-                
-                if (blocksAround.size() >= maxBlocks) {
-                    break;
-                } 
-
-                blocksAround.push_back(Vector2 {(float)xx, (float)yy});
-            }
-        }
-    }
-
-    return blocksAround;
 }

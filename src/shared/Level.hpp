@@ -1,6 +1,9 @@
 #pragma once
 
+#include <Bullet.hpp>
+#include <Grenade.hpp>
 #include <LevelEvents.hpp>
+#include <Player.hpp>
 #include <unordered_map>
 #include <random>
 #include <cstddef>
@@ -15,6 +18,10 @@ public:
     explicit Level(LevelEvents& events);
 
     auto& getPlayers() { return m_players; }
+    Player* findPlayer(uint32_t id) {
+        auto it = m_players.find(id);
+        return it == m_players.end() ? nullptr : &it->second;
+    }
     Player& getPlayer(uint32_t id) { return m_players.at(id); }
     Player& addPlayer(uint32_t id, Player player = {}) {
         return m_players.try_emplace(id, std::move(player)).first->second;
@@ -26,6 +33,8 @@ public:
     void updatePrediction();
     void clearLevel();
 
+    Vector2 clipMovement(Rectangle box, Vector2 delta) const;
+    int ladderColumn(Vector2 pos) const;
     uint8_t GetBlock(int x, int y) const;
     uint8_t GetBackgroundBlock(int x, int y) const;
     void setBlock(Block block, int x, int y);
@@ -65,8 +74,6 @@ public:
 
     std::mt19937& getGen() { return m_gen; }
 
-    std::vector<Vector2> getBlocksAround(Vector2 pos, int radius, size_t maxBlocks = 10);
-
     uint32_t grenadesSize() { return m_grenades.size(); }
     void addGrenade(Grenade grenade) { m_grenades.push_back(grenade); }
 
@@ -86,11 +93,13 @@ private:
     void restartGame();
     bool collect(uint32_t id, Player& player, CollectibleType type);
     void damage(uint32_t id, Player& victim, uint32_t ownerId, int amount, float restartDelay);
-    void moveGrenade(Grenade& grenade, int radius, size_t maxBlocks);
+    bool isSolid(int x, int y) const;
+    enum class Axis { X, Y };
+    float clipAxis(Rectangle box, float distance, Axis axis) const;
 
     std::unordered_map<uint32_t, Player> m_players;
     std::mt19937 m_gen;
     uint32_t m_scoreLimit;
-    bool m_roundEnd;
-    float m_ticksEnd;
+    bool m_roundEnd{};
+    float m_ticksEnd{};
 };

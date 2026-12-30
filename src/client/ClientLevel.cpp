@@ -14,8 +14,9 @@ void ClientLevel::drawBlock(Block block, int x, int y, Color color) const {
 void ClientLevel::render() const {
     auto& game = Game::get();
 
-    Vector2 min = GetScreenToWorld2D({0.f, 0.f}, game.getCamera());
-    Vector2 max = GetScreenToWorld2D({(float)GetScreenWidth(), (float)GetScreenHeight()}, game.getCamera());
+    const auto& camera = game.getCamera();
+    Vector2 min = GetScreenToWorld2D({0.f, 0.f}, camera);
+    Vector2 max = GetScreenToWorld2D({(float)GetScreenWidth(), (float)GetScreenHeight()}, camera);
     auto& rm = ResourceManager::get();
 
     for (int y = min.y; y < max.y; y++) {
@@ -39,8 +40,10 @@ void ClientLevel::render() const {
     }
 
     for (auto& bullet : m_bullets) {
-        if (ONSCREEN(max.x, max.y, min.x, min.y, bullet.pos.x, bullet.pos.y)) {
-            rm.drawSpriteFromSheet(BULLET_SPRITE, {bullet.pos.x, bullet.pos.y, 0.3f, 0.2f}, {0, 0}, bullet.angle, WHITE);
+        auto pos = bullet.getPos();
+
+        if (ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
+            rm.drawSpriteFromSheet(BULLET_SPRITE, {pos.x, pos.y, 0.3f, 0.2f}, {0, 0}, bullet.getAngle(), WHITE);
         }
     }
     
@@ -49,8 +52,9 @@ void ClientLevel::render() const {
         rm.drawCollectible(coll.type, {coll.pos.x, coll.pos.y + offset}, WHITE);
     }
 
-    for (auto& grenade : m_grenades) {
-        rm.drawSpriteFromSheet(GRENADE_SPRITE, {grenade.pos.x, grenade.pos.y, 0.5f, 0.5f});
+    for (const auto& grenade : m_grenades) {
+        const auto pos = grenade.getPos();
+        rm.drawSpriteFromSheet(GRENADE_SPRITE, {pos.x, pos.y, 0.5f, 0.5f});
     }
     
     if (game.getEditor()) {
