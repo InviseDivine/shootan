@@ -91,7 +91,7 @@ void MenuScene::buttonClicked(Gui::Button* button) {
             
             game.exitEditor();
             game.setGameplayCursor(true);
-            game.startMpThread(lastServer);
+            game.connectToServer(lastServer);
             game.clearScene();   
         }
         return;

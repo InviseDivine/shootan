@@ -175,9 +175,11 @@ enum MovementType : uint8_t {
     COUNT
 };
 
-enum DisconnectReason {
-    WRONG_HEADER = 0,
-    NICKNAME_TOO_LONG,
+enum class DisconnectReason {
+    WrongHeader = 0,
+    NicknameTooLong,
+    ConnectionFailed,
+    Timeout
 };
 
 enum InputType {

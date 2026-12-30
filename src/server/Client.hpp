@@ -13,7 +13,6 @@ public:
 
     uint32_t getID() { return m_peer->connectID; }
 
-    Player m_player;
 private:
     ENetPeer* m_peer;
     bool m_loggedIn;

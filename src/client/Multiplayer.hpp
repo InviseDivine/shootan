@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <string>
 #include <Types.hpp>
 
@@ -18,25 +19,26 @@ public:
         return inst;
     }
 
-    void init(std::string nickname, std::string ip, int port = 6829);
+    void init(const std::string& ip, uint16_t port);
 
-    void handlePacket(ENetPacket* packet);
+    void update();
 
     void sendPacket(char* data, int size, bool reliable);
 
     std::string getStringReason();
 
-    void setConnected(bool connected) { m_connected = connected; }
     void disconnect();
 
     void sendWeaponPacket(WeaponType type);
+
 private:
-    ENetHost* m_client;
-    ENetPeer* m_peer;
+    enum class State { Idle, Connecting, Connected, Failed };
+    State m_state = State::Idle;
+    ENetHost* m_client = nullptr;
+    ENetPeer* m_peer = nullptr;
+    uint32_t m_connectStarted = 0;
+    DisconnectReason m_reason;
 
-    bool m_connected;
-    
-    int m_reason;
-
-    void update();
+    void fail(DisconnectReason reason);
+    void handlePacket(ENetPacket* packet);
 };
