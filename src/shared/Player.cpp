@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-void Player::move(const Level& level) {
+void Player::onTick(const Level& level) {
     static constexpr Motion walking{PLAYER_SIZE, 0.02f, {0.89f, 0.98f}, 0.01f, false};
     static constexpr Motion climbing{PLAYER_SIZE, 0.f, {0.f, 0.f}, 0.f, false};
 

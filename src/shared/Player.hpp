@@ -4,7 +4,7 @@
 
 class Player : public Entity {
 public:
-    void move(const Level& level);
+    void onTick(const Level& level) override;
     void applyInput(const Level& level, const std::array<bool, MovementType::COUNT>& input);
 
     int getHp() const { return m_hp; }

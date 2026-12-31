@@ -4,7 +4,7 @@
 
 class Bullet : public Entity {
 public:
-    void move();
+    void onTick(const Level&) override;
 
     Bullet() = default;
     Bullet(Vector2 pos, Vector2 velocity, uint32_t id, float angle, float lifeTime = 0.f, uint32_t owner = 0, uint8_t weaponId = 0);

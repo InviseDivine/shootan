@@ -33,8 +33,8 @@ void Level::clearLevel() {
     m_background.fill(AIR);
     m_collectibles.clear();
     m_respawnPoints.clear();
-    m_grenades.clear();
     m_bullets.clear();
+    m_grenades.clear();
 }
 
 // Жалкая попытка убрать повторяющийся код
@@ -185,13 +185,8 @@ std::optional<Vector2> Level::removeGrenade(uint32_t id) {
 }
 
 void Level::updatePrediction() {
-    for (auto& bullet : m_bullets) {
-        bullet.move();
-    }
-
-    for (auto& grenade : m_grenades) {
-        grenade.move(*this);
-    }
+    for (auto& bullet : m_bullets) bullet.onTick(*this);
+    for (auto& grenade : m_grenades) grenade.onTick(*this);
 }
 
 bool Level::collect(uint32_t id, Player& player, CollectibleType type) {
@@ -340,7 +335,7 @@ void Level::update() {
             return true;
         }
 
-        bullet.move();
+        bullet.onTick(*this);
         bullet.setLifeTime(lifeTime - 1.f);
         
         return false;
@@ -353,7 +348,7 @@ void Level::update() {
     std::erase_if(m_grenades, [&](Grenade& grenade) {
         const auto& stats = grenades.at(grenade.getGrenadeId() - 1);
 
-        grenade.move(*this);
+        grenade.onTick(*this);
         
         const auto remaining = grenade.getLifeTime() - 1.f;
         grenade.setLifeTime(remaining);

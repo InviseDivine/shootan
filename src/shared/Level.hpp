@@ -4,6 +4,7 @@
 #include <Grenade.hpp>
 #include <LevelEvents.hpp>
 #include <Player.hpp>
+#include <utility>
 #include <unordered_map>
 #include <random>
 #include <optional>
@@ -57,7 +58,8 @@ public:
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE>& getBackground() { return m_background; }
 
     std::vector<Collectible>& getCollectibles() { return m_collectibles; }
-    void addBullet(Bullet bullet) { m_bullets.push_back(bullet); }
+    void addBullet(Bullet bullet) { m_bullets.push_back(std::move(bullet)); }
+    void addGrenade(Grenade grenade) { m_grenades.push_back(std::move(grenade)); }
     
     void setSpawnpoint(Vector2 pos) { m_respawnPoints.push_back(pos); }
 
@@ -77,17 +79,14 @@ public:
 
     std::mt19937& getGen() { return m_gen; }
 
-    void addGrenade(Grenade grenade) { m_grenades.push_back(grenade); }
-
 protected:
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_world{};
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_background{};
 
     std::vector<Bullet> m_bullets;
+    std::vector<Grenade> m_grenades;
     std::vector<Collectible> m_collectibles;
     std::vector<Vector2> m_respawnPoints;
-    
-    std::vector<Grenade> m_grenades;
 
 private:
     LevelEvents* m_events = nullptr;

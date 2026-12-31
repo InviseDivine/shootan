@@ -148,7 +148,7 @@ void Game::updatePlayer() {
 
     if (player.isDead()) return;
 
-    player.move(m_level);
+    player.onTick(m_level);
 
     const auto pos = player.getPos();
     const auto previous = player.getPrevPosition();
@@ -897,7 +897,7 @@ void Game::updateEditor() {
 
         for (int i = 0, ticks = m_timer.getTicks(); i < ticks; ++i) {
             localPlayer.applyInput(m_level, input);
-            localPlayer.move(m_level);
+            localPlayer.onTick(m_level);
         }
     } else {
         m_camera.target = Vector2 {m_cameraPos.x, m_cameraPos.y};
