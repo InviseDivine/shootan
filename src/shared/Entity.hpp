@@ -6,6 +6,9 @@ class Level;
 
 class Entity {
 public:
+    virtual ~Entity() = default;
+    virtual void onTick(const Level&) {}
+
     Vector2 getPos() const { return m_pos; }
     void setPos(Vector2 value) { m_pos = value; }
     Vector2 getVelocity() const { return m_velocity; }

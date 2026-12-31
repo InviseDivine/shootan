@@ -6,6 +6,6 @@ Bullet::Bullet(Vector2 pos, Vector2 velocity, uint32_t id, float angle, float li
     m_velocity = velocity;
 }
 
-void Bullet::move() {
+void Bullet::onTick(const Level&) {
     translate(m_velocity);
 }

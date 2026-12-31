@@ -64,23 +64,26 @@ void ClientLevel::render() {
         }
     }
 
-    for (auto& bullet : m_bullets) {
-        auto pos = bullet.getPos();
-
-        if (ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
-            rm.drawSpriteFromSheet(BULLET_SPRITE, {pos.x, pos.y, 0.3f, 0.2f}, {0, 0}, bullet.getAngle(), WHITE);
-        }
-    }
-    
     const float offset = 0.12f * (1.f - std::cos(static_cast<float>(GetTime())));
 
     for (const auto& coll : m_collectibles) {
         rm.drawCollectible(coll.type, {coll.pos.x, coll.pos.y + offset}, WHITE);
     }
+    
 
-    for (const auto& grenade : m_grenades) {
-        const auto pos = grenade.getPos();
-        rm.drawSpriteFromSheet(GRENADE_SPRITE, {pos.x, pos.y, 0.5f, 0.5f});
+    for (const auto& entity : m_entities) {
+        const auto pos = entity->getPos();
+
+        if (!ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
+            continue;
+        }
+
+        const auto* bullet = dynamic_cast<const Bullet*>(entity.get());
+        if (bullet) {
+            rm.drawSpriteFromSheet(BULLET_SPRITE, {pos.x, pos.y, 0.3f, 0.2f}, {0, 0}, bullet->getAngle(), WHITE);
+        } else if (const auto* grenade = dynamic_cast<const Grenade*>(entity.get())) {
+            rm.drawSpriteFromSheet(GRENADE_SPRITE, {pos.x, pos.y, 0.5f, 0.5f});
+        }
     }
     
     const double now = GetTime();

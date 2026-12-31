@@ -4,7 +4,7 @@
 
 class Grenade : public Entity {
 public:
-    void move(const Level& level);
+    void onTick(const Level& level) override;
 
     uint32_t getId() const { return m_id; }
     void setId(uint32_t value) { m_id = value; }
