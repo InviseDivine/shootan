@@ -33,7 +33,8 @@ void Level::clearLevel() {
     m_background.fill(AIR);
     m_collectibles.clear();
     m_respawnPoints.clear();
-    m_entities.clear();
+    m_bullets.clear();
+    m_grenades.clear();
 }
 
 // Жалкая попытка убрать повторяющийся код
@@ -171,28 +172,21 @@ void Level::removeSpawnpoint(Vector2 pos) {
 }
 
 void Level::removeBullet(uint32_t id) {
-    std::erase_if(m_entities, [id](const auto& entity) {
-        const auto* bullet = dynamic_cast<const Bullet*>(entity.get());
-        return bullet && bullet->getId() == id;
-    });
+    std::erase_if(m_bullets, [id](const Bullet& bullet) { return bullet.getId() == id; });
 }
 
 std::optional<Vector2> Level::removeGrenade(uint32_t id) {
-    const auto it = std::ranges::find_if(m_entities, [id](const auto& entity) {
-        const auto* grenade = dynamic_cast<const Grenade*>(entity.get());
-        return grenade && grenade->getId() == id;
-    });
-    if (it == m_entities.end()) return std::nullopt;
+    const auto it = std::ranges::find(m_grenades, id, &Grenade::getId);
+    if (it == m_grenades.end()) return std::nullopt;
 
-    const auto pos = (*it)->getPos();
-    m_entities.erase(it);
+    const auto pos = it->getPos();
+    m_grenades.erase(it);
     return pos;
 }
 
 void Level::updatePrediction() {
-    for (const auto& entity : m_entities) {
-        entity->onTick(*this);
-    }
+    for (auto& bullet : m_bullets) bullet.onTick(*this);
+    for (auto& grenade : m_grenades) grenade.onTick(*this);
 }
 
 bool Level::collect(uint32_t id, Player& player, CollectibleType type) {
@@ -322,10 +316,7 @@ void Level::update() {
         }
     }
 
-    std::erase_if(m_entities, [&](const auto& entity) {
-        auto* projectile = dynamic_cast<Bullet*>(entity.get());
-        if (!projectile) return false;
-        auto& bullet = *projectile;
+    std::erase_if(m_bullets, [&](Bullet& bullet) {
         const auto pos = bullet.getPos();
         const auto ownerId = bullet.getOwner();
         const auto bulletId = bullet.getId();
@@ -354,10 +345,7 @@ void Level::update() {
         player.tickReloads();
     }
 
-    std::erase_if(m_entities, [&](const auto& entity) {
-        auto* projectile = dynamic_cast<Grenade*>(entity.get());
-        if (!projectile) return false;
-        auto& grenade = *projectile;
+    std::erase_if(m_grenades, [&](Grenade& grenade) {
         const auto& stats = grenades.at(grenade.getGrenadeId() - 1);
 
         grenade.onTick(*this);

@@ -71,17 +71,16 @@ void ClientLevel::render() {
     }
     
 
-    for (const auto& entity : m_entities) {
-        const auto pos = entity->getPos();
-
-        if (!ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
-            continue;
+    for (const auto& bullet : m_bullets) {
+        const auto pos = bullet.getPos();
+        if (ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
+            rm.drawSpriteFromSheet(BULLET_SPRITE, {pos.x, pos.y, 0.3f, 0.2f}, {0, 0}, bullet.getAngle(), WHITE);
         }
+    }
 
-        const auto* bullet = dynamic_cast<const Bullet*>(entity.get());
-        if (bullet) {
-            rm.drawSpriteFromSheet(BULLET_SPRITE, {pos.x, pos.y, 0.3f, 0.2f}, {0, 0}, bullet->getAngle(), WHITE);
-        } else if (const auto* grenade = dynamic_cast<const Grenade*>(entity.get())) {
+    for (const auto& grenade : m_grenades) {
+        const auto pos = grenade.getPos();
+        if (ONSCREEN(max.x, max.y, min.x, min.y, pos.x, pos.y)) {
             rm.drawSpriteFromSheet(GRENADE_SPRITE, {pos.x, pos.y, 0.5f, 0.5f});
         }
     }
