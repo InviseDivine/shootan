@@ -8,6 +8,7 @@
 #include <zlib.h>
 #include <cmath>
 #include <iostream>
+#include <raymath.h>
    
 #define MAX_NAME_LEN 30
 
@@ -212,22 +213,41 @@ void Client::packetReceived(ENetPacket* packet) {
                         const auto& wpn = weapons.at(weapon);
                         std::uniform_real_distribution<float> spread(-0.1f, 0.1f);
                         const int count = weapon == SHOTGUN ? 3 : 1;
+                        
+                        if (weapons.at(weapon).bulletsCount == 0) { // knife
+                            auto& lvl = srv.getLevel();
 
-                        for (int i = 0; i < count; ++i) {
-                            const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
-                            const float cosA = cosf(shotAngle);
-                            const float sinA = sinf(shotAngle);
-                            const Vector2 origin{
-                                center.x + size.x * cosA - offsetY * sinA,
-                                center.y + size.x * sinA + offsetY * cosA
-                            };
-                            Bullet bullet{
-                                origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
-                                level.nextBulletId(),
-                                0, wpn.lifeTime, playerId, weapon
-                            };
-                            level.addBullet(bullet);
-                            sendBullet(bullet, shotAngle);
+                            for (auto& [id, pl] : lvl.getPlayers()) {
+                                if (id == getID() || pl.isDead()) continue;
+
+                                auto playerPos = pl.getPos();
+
+                                bool playerLookingAtPl{
+                                    (std::cos(angle) >= 0 && playerPos.x >= pos.x) ||
+                                    (std::cos(angle) < 0  && playerPos.x <= pos.x)
+                                };
+
+                                if (Vector2Distance(playerPos, pos) <= 2.f && playerLookingAtPl) {
+                                    lvl.damage(id, pl, getID(), weapons.at(weapon).damage);
+                                }
+                            }
+                        } else { // gun
+                            for (int i = 0; i < count; ++i) {
+                                const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
+                                const float cosA = cosf(shotAngle);
+                                const float sinA = sinf(shotAngle);
+                                const Vector2 origin{
+                                    center.x + size.x * cosA - offsetY * sinA,
+                                    center.y + size.x * sinA + offsetY * cosA
+                                };
+                                Bullet bullet{
+                                    origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
+                                    level.nextBulletId(),
+                                    0, wpn.lifeTime, playerId, weapon
+                                };
+                                level.addBullet(bullet);
+                                sendBullet(bullet, shotAngle);
+                            }
                         }
                         player.setReload(weapon, wpn.reloadTime);
                     }

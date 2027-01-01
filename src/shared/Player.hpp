@@ -49,7 +49,7 @@ private:
 
     std::string m_nickname = "";
 
-    std::array<bool, WEAPONS_COUNT> m_inventory = { true };
+    std::array<bool, WEAPONS_COUNT> m_inventory = { true, false, false, true };
 
     bool m_onGround = true;
     float m_coyoteTime = 120.f;

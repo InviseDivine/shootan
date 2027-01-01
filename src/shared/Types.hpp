@@ -20,12 +20,16 @@ typedef struct Vector2 {
     float y;
 } Vector2;
 
+#define RL_VECTOR2_TYPE
+
 typedef struct Rectangle {
     float x; 
     float y;
     float width;
     float height;
 } Rectangle;
+
+#define RL_RECTANGLE_TYPE
 #endif
 
 enum Header : uint8_t {
@@ -56,7 +60,6 @@ enum Header : uint8_t {
 
 struct Weapon {
     float lifeTime;
-    int maxBullets;
     int damage;    
     int bulletsCount;
     float bulletSpeed;
@@ -97,6 +100,7 @@ enum WeaponType : uint8_t {
     GUN = 0,
     SHOTGUN,
     SNIPER_RIFLE,
+    KNIFE,
 
     WEAPONS_COUNT
 };
@@ -149,6 +153,7 @@ enum Sprite {
     CROWN_SPRITE,
     GRENADE_SPRITE,
     CURSOR_SPRITE,
+    KNIFE_SPRITE,
 
     SPRITES_COUNT
 };

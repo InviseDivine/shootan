@@ -67,5 +67,6 @@ private:
         {8, 19, 7, 7},   // CROWN_SPRITE
         {11, 31, 5, 5},  // GRENADE_SPRITE
         {11, 26, 5, 5},  // CURSOR_SPRITE
+        {54, 3, 5, 14},  // KNIFE_SPRITE
     }};
 };

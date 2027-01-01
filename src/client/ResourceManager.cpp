@@ -1,3 +1,4 @@
+#include "Types.hpp"
 #include <ResourceManager.hpp>
 #include <cmath>
 
@@ -101,6 +102,7 @@ Sprite ResourceManager::getWeaponSprite(WeaponType weapon) const {
         case GUN: return PISTOL_SPRITE;
         case SHOTGUN: return SHOTGUN_SPRITE;
         case SNIPER_RIFLE: return SNIPER_RIFLE_SPRITE;
+        case KNIFE: return KNIFE_SPRITE;
         default: return SPRITES_COUNT;
     }
 }

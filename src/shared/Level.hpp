@@ -29,7 +29,7 @@ public:
         return m_players.try_emplace(id, std::move(player)).first->second;
     }
     void removePlayer(uint32_t id) { m_players.erase(id); }
-    
+    void damage(uint32_t id, Player& victim, uint32_t ownerId, int amount, float restartDelay = 500.f);
     void update();
 
     void updatePrediction();
@@ -93,7 +93,6 @@ private:
 
     void restartGame();
     bool collect(uint32_t id, Player& player, CollectibleType type);
-    void damage(uint32_t id, Player& victim, uint32_t ownerId, int amount, float restartDelay);
     bool isSolid(int x, int y) const;
     float clipX(Rectangle box, float dx) const;
     float clipY(Rectangle box, float dy) const;

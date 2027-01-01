@@ -60,6 +60,7 @@ target_compile_definitions(${PROJECT_NAME}-server PRIVATE SHOOTAN_SERVER)
 target_include_directories(${PROJECT_NAME}-server PUBLIC
     ${CMAKE_SOURCE_DIR}/src/server
     ${CMAKE_SOURCE_DIR}/src/shared
+    ${raylib_SOURCE_DIR}/src
 )
 
 add_custom_command(
