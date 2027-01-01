@@ -10,7 +10,7 @@ void Entity::translate(Vector2 delta) {
 bool Entity::moveBody(const Level& level, const Motion& motion) {
     m_velocity.y += motion.gravity;
     
-    const auto delta = level.clipMovement({m_pos.x, m_pos.y, motion.size, motion.size}, m_velocity);
+    const auto delta = level.clipMovement(Rectangle{m_pos.x, m_pos.y, motion.size.x, motion.size.y}, m_velocity);
     translate(delta);
 
     const bool onGround = m_velocity.y > 0.f && delta.y != m_velocity.y;

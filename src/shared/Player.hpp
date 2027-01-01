@@ -4,11 +4,9 @@
 
 class Player : public Entity {
 public:
-    void onTick(const Level& level) override;
+    void onTick(Level& level) override;
     void applyInput(const Level& level, const std::array<bool, MovementType::COUNT>& input);
 
-    int getHp() const { return m_hp; }
-    void setHp(int value) { m_hp = value; }
     Hat getHat() const { return m_hat; }
     void setHat(Hat value) { m_hat = value; }
     bool isDead() const { return m_isDied; }
@@ -41,7 +39,6 @@ public:
     void tickReloads();
 
 private:
-    int m_hp = 100;
 
     Hat m_hat = Hat::NONE_HAT;
     bool m_isDied = false;

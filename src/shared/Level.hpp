@@ -1,9 +1,13 @@
 #pragma once
 
+#include "Entity.hpp"
+#include "Types.hpp"
+#include "Zombie.hpp"
 #include <Bullet.hpp>
 #include <Grenade.hpp>
 #include <LevelEvents.hpp>
 #include <Player.hpp>
+#include <cstdint>
 #include <utility>
 #include <unordered_map>
 #include <random>
@@ -13,6 +17,13 @@
 #include <vector>
 #include <array>
 #include <algorithm>
+#include <memory>
+#include <raymath.h>
+#include <ranges>
+#include <Gamemode.hpp>
+
+// TODO: Server properties
+constexpr int restartDelay = 10 * TICKS;
 
 class Level {
 public:
@@ -24,16 +35,33 @@ public:
         auto it = m_players.find(id);
         return it == m_players.end() ? nullptr : &it->second;
     }
+    Zombie* findZombie(uint32_t id) {
+        auto it = m_enemies.find(id);
+        return it == m_enemies.end() ? nullptr : &*it->second;
+    }
+    
     Player& getPlayer(uint32_t id) { return m_players.at(id); }
     Player& addPlayer(uint32_t id, Player player = {}) {
         return m_players.try_emplace(id, std::move(player)).first->second;
     }
     void removePlayer(uint32_t id) { m_players.erase(id); }
-    void damage(uint32_t id, Player& victim, uint32_t ownerId, int amount, float restartDelay = 500.f);
+    void damage(EntityType fromType, uint32_t fromId, EntityType victimType, uint32_t victimId, int amount);
     void update();
 
     void updatePrediction();
     void clearLevel();
+
+    void addZombie(uint32_t id, std::unique_ptr<Zombie> zombie) {
+        m_enemies.emplace(id, std::move(zombie));
+    }
+
+    void removeZombie(uint32_t id) {
+        m_enemies.erase(id);
+    }
+
+    std::unordered_map<uint32_t, std::unique_ptr<Zombie>>& getEnemies() {
+        return m_enemies;
+    }
 
     Vector2 clipMovement(Rectangle box, Vector2 delta) const;
     int ladderColumn(Vector2 pos) const;
@@ -58,27 +86,48 @@ public:
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE>& getBackground() { return m_background; }
 
     std::vector<Collectible>& getCollectibles() { return m_collectibles; }
-    void addBullet(Bullet bullet) { m_bullets.push_back(std::move(bullet)); }
+    void addBullet(Bullet bullet) {
+        m_bullets.push_back(std::move(bullet));
+    }
+
+    void onBulletAdd(Bullet& bullet, float angle) {
+        m_events->onBulletAdd(bullet, angle);
+    }
+
+    std::unordered_map<uint32_t, Player>::iterator findNearestPlayer(Vector2 pos) {
+        return std::ranges::min_element(
+            m_players,
+            {},
+            [&](const auto& entry) {
+                return Vector2DistanceSqr(pos, entry.second.getPos());
+            }
+        );
+    }
     void addGrenade(Grenade grenade) { m_grenades.push_back(std::move(grenade)); }
-    
+
     void setSpawnpoint(Vector2 pos) { m_respawnPoints.push_back(pos); }
 
     std::vector<Vector2>& getSpawnpoints() { return m_respawnPoints; }
 
-    Vector2& getRandomSpawn() { 
+    Vector2& getRandomSpawn() {
         std::uniform_int_distribution<int> distrib(0, m_respawnPoints.size() - 1);
 
-        return m_respawnPoints.at(distrib(m_gen)); 
+        return m_respawnPoints.at(distrib(m_gen));
     }
 
     uint32_t nextBulletId() { return m_nextBulletId++; }
     uint32_t nextGrenadeId() { return m_nextGrenadeId++; }
+    uint32_t nextZombieId() { return m_nextZombieId++; }
 
     bool read(const std::string& filepath = "world.dat");
     bool write(const std::string& filepath = "world.dat") const;
 
     std::mt19937& getGen() { return m_gen; }
 
+    void addEnemy(EnemyType type) {};
+    void spawnEnemies() {};
+
+    bool getMode() { return m_zombieMode; }
 protected:
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_world{};
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_background{};
@@ -90,6 +139,10 @@ protected:
 
 private:
     LevelEvents* m_events = nullptr;
+
+    void onZombieMove(Vector2 pos, uint32_t id) {
+        m_events->onZombieMoved(id, pos);
+    }
 
     void restartGame();
     bool collect(uint32_t id, Player& player, CollectibleType type);
@@ -104,4 +157,13 @@ private:
     uint32_t m_scoreLimit;
     bool m_roundEnd{};
     float m_ticksEnd{};
+
+    // TODO: Gamemodes
+    bool m_zombieMode = true;
+    uint32_t m_wave = 1;
+    uint32_t m_ticksUntilWave = 10 * TICKS;
+    bool m_paused = false;
+    bool m_waveStarted = false;
+    std::unordered_map<uint32_t, std::unique_ptr<Zombie>> m_enemies;
+    uint32_t m_nextZombieId = 0;
 };

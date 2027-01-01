@@ -15,15 +15,12 @@ constexpr float zoom        = 0.06f;
 #if defined (SHOOTAN_CLIENT)
 #include <raylib.h>
 #else
-typedef struct Vector2 {
-    float x;
-    float y;
-} Vector2;
+#include <raymath.h>
 
 #define RL_VECTOR2_TYPE
 
 typedef struct Rectangle {
-    float x; 
+    float x;
     float y;
     float width;
     float height;
@@ -46,7 +43,7 @@ enum Header : uint8_t {
     UPDATECOLLECTIBLE,
     SETSCORE,
     UPDATEANGLE,
-    MESSAGE, 
+    MESSAGE,
     DAMAGE,
     ROUNDEND,
     THROWGRENADE,
@@ -56,6 +53,8 @@ enum Header : uint8_t {
     ADDALLPLAYERS,
     SHOOT,
     ADDGRENADEINVENTORY,
+    ADDZOMBIE,
+    REMOVEZOMBIE
 };
 
 struct Weapon {
@@ -189,6 +188,16 @@ constexpr std::array<Vector2, WEAPONS_COUNT> weaponsSize {{
     {1.92f, 0.48f}, // SNIPER_RIFLE
 }};
 
+constexpr std::array<int8_t, WEAPONS_COUNT> muzzlesOffset {
+    4,
+    4,
+    8,
+};
+
+enum EnemyType {
+    ZOMBIE = 0,
+};
+
 struct Packet {};
 
 #pragma pack(push, 1)
@@ -203,6 +212,7 @@ struct MovePacket : Packet {
     Header header = Header::MOVE;
     uint32_t id = 0;
     Vector2 position = { 0 };
+    bool player = true;
 };
 
 struct AddBulletPacket : Packet {
@@ -230,7 +240,7 @@ struct UpdateAnglePacket : Packet {
 // TODO: Collectibles
 struct LevelPacket : Packet {
     Header header = Header::LEVEL;
-    
+
     uint32_t levelSize = 0;
     uint8_t world[WORLD_SIZE * WORLD_SIZE] = { 0 };
 
@@ -278,6 +288,7 @@ struct SetHpPacket {
     Header header = Header::SETHP;
     uint32_t id = 0;
     int hp = 0;
+    bool isDamagedPlayer = 0;
 };
 
 struct RemoveBulletPacket {
@@ -310,6 +321,7 @@ struct DamagePacket {
     Header header = Header::DAMAGE;
     uint32_t damageReceiver = 0;
     int damage = 0;
+    bool isOwnerPlayer = true;
 };
 
 struct ScorePacket {
@@ -317,6 +329,7 @@ struct ScorePacket {
     uint32_t killerId = 0;
     uint32_t deadId = 0;
     int score = 0;
+    bool isKillerPlayer = true;
 };
 
 struct RemoveGrenadePacket {
@@ -343,6 +356,20 @@ struct ShootPacket {
 struct ThrowGrenadePacket {
     Header header = Header::THROWGRENADE;
     float angle = 0.f;
+};
+
+struct AddZombiePacket {
+    Header header = Header::ADDZOMBIE;
+    uint32_t id = 0;    
+    EnemyType type = EnemyType::ZOMBIE;
+    Vector2 pos = { 0 };
+    Hat hat = Hat::NONE_HAT;
+    WeaponType weapon = WeaponType::GUN;
+};
+
+struct RemoveZombiePacket {
+    Header header = Header::REMOVEZOMBIE;
+    uint32_t id = 0;
 };
 
 #pragma pack(pop)

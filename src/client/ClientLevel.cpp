@@ -10,6 +10,25 @@ void ClientLevel::drawBlock(Block block, int x, int y, Color color) const {
 
     rm.drawBlockWorld(block, {(float)x, (float)y}, color);
 }
+void ClientLevel::drawZombie(const Zombie& zombie, Vector2 pos, bool showWeapon) const {
+    auto& rm = ResourceManager::get();
+
+    rm.drawSpriteFromSheet(PLAYER_SPRITE, {pos.x, pos.y, 1.f, 1.f}, {0, 0}, 0, GREEN);
+
+    const auto hat = zombie.getHat();
+
+    if (hat != NONE_HAT) {
+        const auto sprite = rm.getHatSprite(hat);
+        const auto offset = rm.getHatPos(hat);
+        const auto size = rm.getSpriteSize(sprite);
+
+        rm.drawSpriteFromSheet(sprite, {
+            pos.x + offset.x / 8, pos.y + offset.y / 8, size.x / 8, size.y / 8
+        }, {0, 0}, 0, WHITE);
+    }
+
+    if (showWeapon) rm.drawWeaponPlayer(zombie.getWeapon(), 0, pos, WHITE);
+}
 
 void ClientLevel::drawPlayer(const Player& player, Vector2 pos, float angle, bool showWeapon) const {
     auto& rm = ResourceManager::get();

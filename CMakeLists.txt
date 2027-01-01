@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(shootan 
+project(shootan
     DESCRIPTION "Pixel shooter."
     HOMEPAGE_URL "https://github.com/InviseDivine/shootan"
     LANGUAGES CXX
@@ -17,6 +17,7 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 set(BUILD_EXAMPLES OFF)
 
+
 CPMAddPackage("gh:raysan5/raylib#6.0")
 CPMAddPackage("gh:zpl-c/enet#v2.6.5")
 CPMAddPackage("gh:madler/zlib#v1.3.2")
@@ -26,7 +27,7 @@ file(GLOB Shared
     ${CMAKE_SOURCE_DIR}/src/shared/*.cpp
 )
 
-# Client 
+# Client
 file(GLOB Client
     ${CMAKE_SOURCE_DIR}/src/client/*.cpp
     ${CMAKE_SOURCE_DIR}/src/client/ui/*.cpp
@@ -38,6 +39,7 @@ if(WIN32)
 else()
     add_executable(${PROJECT_NAME} ${Client} ${Shared})
 endif()
+
 
 target_link_libraries(${PROJECT_NAME} PUBLIC raylib enet_static zlibstatic)
 target_compile_definitions(${PROJECT_NAME} PRIVATE SHOOTAN_CLIENT)
