@@ -27,7 +27,7 @@ int Server::init() {
         return 1;
     }
 
-    std::cout << "Starting server on port " << address.port << "..." << std::endl;    
+    std::cout << "Starting server on port " << address.port << "..." << std::endl;
     if (!m_level.read()) {
         std::cerr << "Failed to load world.dat" << std::endl;
         return 1;
@@ -40,7 +40,7 @@ void Server::sendServerMessage(std::string msg) {
     MessagePacket broadcastMessage {};
 
     std::copy(msg.begin(), msg.end(), broadcastMessage.message);
-            
+
     broadcast(broadcastMessage);
     std::cout << msg << std::endl;
 }
@@ -55,12 +55,12 @@ void Server::broadcastBytes(const void* data, size_t size, bool reliable) {
 int Server::update() {
     while (true) {
         m_timer.advanceTime();
-        
+
         const auto ticks = m_timer.getTicks();
         for (uint32_t i = 0; i < ticks; i++) {
             m_level.update();
         }
-        
+
         ENetEvent event;
         const auto timeout = m_timer.getTimeUntilNextTick();
         const int result = enet_host_service(m_server, &event, timeout);
@@ -124,7 +124,7 @@ void Server::handleEvent(const ENetEvent& event) {
 
 void Server::disconnectPeer(ENetPeer* peer) {
     ENetEvent event;
-    
+
     enet_peer_disconnect(peer, 0);
 
     while (enet_host_service(m_server, &event, 3000) > 0) {
@@ -132,7 +132,7 @@ void Server::disconnectPeer(ENetPeer* peer) {
             case ENET_EVENT_TYPE_RECEIVE:
                 enet_packet_destroy (event.packet);
                 break;
-        
+
             case ENET_EVENT_TYPE_DISCONNECT:
                 puts ("Disconnection succeeded.");
                 return;
@@ -142,7 +142,11 @@ void Server::disconnectPeer(ENetPeer* peer) {
 }
 
 void Server::onPlayerMoved(uint32_t id, Vector2 position) {
-    broadcast(MovePacket{ .id = id, .position = position }, false);
+    broadcast(MovePacket{ .id = id, .position = position,  .player = true}, false);
+}
+
+void Server::onZombieMoved(uint32_t id, Vector2 position) {
+    broadcast(MovePacket{ .id = id, .position = position, .player = false }, false);
 }
 
 void Server::onBulletRemoved(uint32_t bulletId) {
@@ -157,16 +161,16 @@ void Server::onCollectibleChanged(Vector2 position, CollectibleType type) {
     broadcast(UpdateCollectiblePacket{ .position = position, .type = type });
 }
 
-void Server::onScoreChanged(uint32_t killerId, uint32_t deadId, int score) {
-    broadcast(ScorePacket{ .killerId = killerId, .deadId = deadId, .score = score });
+void Server::onScoreChanged(uint32_t killerId, uint32_t deadId, int score, bool isKillerPlayer) {
+    broadcast(ScorePacket{ .killerId = killerId, .deadId = deadId, .score = score, .isKillerPlayer = isKillerPlayer});
 }
 
-void Server::onHealthChanged(uint32_t id, int hp) {
-    broadcast(SetHpPacket{ .id = id, .hp = hp });
+void Server::onHealthChanged(uint32_t id, int hp, bool isDamagedPlayer) {
+    broadcast(SetHpPacket{ .id = id, .hp = hp, .isDamagedPlayer = isDamagedPlayer});
 }
 
-void Server::onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int damage) {
-    m_clients.at(recipient).sendPacketTo(DamagePacket{ .damageReceiver = damageReceiver, .damage = damage });
+void Server::onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int damage, bool isOwnerPlayer) {
+    m_clients.at(recipient).sendPacketTo(DamagePacket{ .damageReceiver = damageReceiver, .damage = damage, .isOwnerPlayer = isOwnerPlayer });
 }
 
 void Server::onRoundChanged(uint32_t winner) {
@@ -184,3 +188,39 @@ void Server::onGrenadeRemoved(uint32_t grenadeId) {
 void Server::onMessage(std::string message) {
     sendServerMessage(message);
 }
+
+void Server::onBulletAdd(Bullet& bullet, float angle) {
+    AddBulletPacket packet {
+        .angle = angle,
+        .id = bullet.getId(),
+        .position = bullet.getPos(),
+        .velocity = bullet.getVelocity(),
+    };
+
+    auto& srv = Server::get();
+
+    srv.broadcast(packet);
+}
+
+void Server::onZombieAdd(uint32_t id, Zombie& zombie) {
+    AddZombiePacket packet {
+        .id   = id,
+        .type = zombie.getType(),
+        .pos  = zombie.getPos(),
+        .hat = zombie.getHat(),
+        .weapon = zombie.getWeapon()
+    };
+
+    auto& srv = Server::get();
+
+    srv.broadcast(packet);
+};
+void Server::onZombieRemove(uint32_t id) {
+    RemoveZombiePacket packet {
+        .id = id
+    };
+
+    auto& srv = Server::get();
+
+    srv.broadcast(packet); 
+};

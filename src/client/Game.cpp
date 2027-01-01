@@ -626,6 +626,10 @@ void Game::render() {
         m_level.render();
 
         const auto font = GetFontDefault();
+
+        for (auto& [id, zombie] : m_level.getEnemies()) {
+            m_level.drawZombie(*zombie, zombie->getPos());     
+        }
         // Drawing players
         for (auto& [id, client] : m_level.getPlayers()) {
             if (id == m_myId) continue;  

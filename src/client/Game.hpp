@@ -24,6 +24,13 @@ public:
             player->setPos({x, y});
         }
     }
+
+    void updateZombiePos(uint32_t id, float x, float y) {
+        if (auto* zombie = m_level.findZombie(id)) {
+            zombie->setPos({x, y});
+        }
+    }
+
     void setMyId(uint32_t id);
     uint32_t getMyId() { return m_myId; }
     Player& getPlayer() { return m_level.getPlayer(m_myId); }

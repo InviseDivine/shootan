@@ -9,6 +9,7 @@ public:
     void render();
     void showExplosion(Vector2 pos);
     void drawPlayer(const Player& player, Vector2 pos, float angle, bool showWeapon = true) const;
+    void drawZombie(const Zombie& zombie, Vector2 pos, bool showWeapon = true) const;
     void drawBlock(Block block, int x, int y, Color color = WHITE) const;
 
 private:

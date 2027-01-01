@@ -130,65 +130,6 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
     // NOTE: Because ENet has big fucking scructure of packet, maybe better if we merge some headers
     switch(header) {
-        // NOTE: Server is using AddPlayerPacket for adding old players
-        // so this packet here for compatibility
-        case Header::ADDALLPLAYERS: {
-            bytes++;
-
-            auto num = *bytes;
-            bytes++;
-
-            for (int i = 0; i < num; i++) {
-                // playerId
-                auto id = *(uint32_t*)bytes;
-                bytes += 4;
-
-                // Position
-                auto x = *(float*)bytes;
-                bytes += 4;
-                auto y = *(float*)bytes;
-                bytes += 4;
-
-                // Nickname
-                auto nameLen = *(uint16_t*)bytes;
-                bytes += 2;
-
-                auto name = new char[nameLen + 1];
-                name[nameLen] = 0;
-                memcpy(name, bytes, nameLen);
-
-                bytes += nameLen;
-
-                // Hp
-                auto hp = *(uint8_t*)bytes;
-                bytes++;
-
-                // Weapon
-                auto weapon = *(WeaponType*)bytes;
-                bytes++;
-
-                // Hat
-                auto hat = *(Hat*)bytes;
-                bytes++;
-
-                // Is dead
-                auto isDead = *(uint8_t*)bytes;
-                bytes++;
-
-                Player p;
-                p.setHp(hp);
-                p.setHat(hat);
-                p.setNickname(name);
-
-                p.setPos({x, y});
-                p.setDead(isDead);
-
-                level.addPlayer(id, p);
-            }
-
-            break;
-        }
-
         case Header::ADDPLAYER: {
             AddPlayerPacket* pack = reinterpret_cast<AddPlayerPacket*>(packet->data);
 
@@ -213,7 +154,13 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::MOVE: {
             MovePacket* pack = reinterpret_cast<MovePacket*>(packet->data);
-            game.updatePlayerPos(pack->id, pack->position.x, pack->position.y);
+
+            if (pack->player) {
+                game.updatePlayerPos(pack->id, pack->position.x, pack->position.y);
+            } else {
+                game.updateZombiePos(pack->id, pack->position.x, pack->position.y);
+            }
+
             break;
         }
 
@@ -276,8 +223,10 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::SETSCORE: {
             ScorePacket* pack = reinterpret_cast<ScorePacket*>(packet->data);
+            printf("score packet \n");
             const auto myId = game.getMyId();
             if (pack->deadId == myId) {
+                printf("im dead!\n");
                 game.setMyDied(true);
             } else {
                 game.setDied(pack->deadId, true);
@@ -286,14 +235,21 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
             if (pack->killerId == myId) {
                 game.addNotification(pack->score);
             } else {
-                game.setScore(pack->killerId, pack->score);
+                if (pack->isKillerPlayer) {
+                    game.setScore(pack->killerId, pack->score);
+                }
             }
             break;
         }
 
         case Header::SETHP: {
             SetHpPacket* pack = reinterpret_cast<SetHpPacket*>(packet->data);
-            game.setHp(pack->id, pack->hp);
+
+            printf("damage \n");
+            if (pack->isDamagedPlayer) {
+                game.setHp(pack->id, pack->hp);
+            }
+
             break;
         }
 
@@ -315,7 +271,11 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::DAMAGE: {
             DamagePacket* pack = reinterpret_cast<DamagePacket*>(packet->data);
-            game.addNotification(pack->damageReceiver, pack->damage);
+
+            if (pack->isOwnerPlayer) {
+                game.addNotification(pack->damageReceiver, pack->damage);
+            }
+
             break;
         }
 
@@ -366,6 +326,22 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
             break;
         }
+
+        case Header::ADDZOMBIE: {
+            AddZombiePacket* pack = reinterpret_cast<AddZombiePacket*>(packet->data);
+
+            level.addZombie(pack->id, std::make_unique<Zombie>(Vector2{1.f, 1.f}, ZOMBIE, pack->pos, pack->hat, pack->weapon));
+
+            break;
+        }
+
+        case Header::REMOVEZOMBIE: {
+            RemoveZombiePacket* pack = reinterpret_cast<RemoveZombiePacket*>(packet->data);
+
+            level.removeZombie(pack->id);
+            break;
+        }
+
         default: break;
     }
 }
