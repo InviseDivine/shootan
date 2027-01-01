@@ -21,6 +21,7 @@
 #include <raymath.h>
 #include <ranges>
 #include <Gamemode.hpp>
+#include <Types.hpp>
 
 // TODO: Server properties
 constexpr int restartDelay = 10 * TICKS;
@@ -51,12 +52,24 @@ public:
     void updatePrediction();
     void clearLevel();
 
+    // Returns new zombie id
+    uint32_t addZombie(std::unique_ptr<Zombie> zombie) {
+        auto id = nextZombieId();
+
+        m_enemies.emplace(id, std::move(zombie));
+        m_events->onZombieAdd(id, *m_enemies[id]);
+
+        return id;
+    }
+
+    // dont use this
     void addZombie(uint32_t id, std::unique_ptr<Zombie> zombie) {
         m_enemies.emplace(id, std::move(zombie));
     }
 
     void removeZombie(uint32_t id) {
         m_enemies.erase(id);
+        m_events->onZombieRemove(id);
     }
 
     std::unordered_map<uint32_t, std::unique_ptr<Zombie>>& getEnemies() {
@@ -166,4 +179,6 @@ private:
     bool m_waveStarted = false;
     std::unordered_map<uint32_t, std::unique_ptr<Zombie>> m_enemies;
     uint32_t m_nextZombieId = 0;
+
+    std::unique_ptr<Gamemode> m_gamemode;
 };

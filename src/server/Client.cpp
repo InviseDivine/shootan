@@ -2,13 +2,15 @@
 #include <Types.hpp>
 #include <algorithm>
 #include <cmath>
+#include "Entity.hpp"
+#include "Gamemode.hpp"
 #include "Level.hpp"
 #include "Server.hpp"
 #include <Weapons.hpp>
 #include <zlib.h>
 #include <cmath>
 #include <iostream>
-
+   
 #define MAX_NAME_LEN 30
 
 void Client::packetReceived(ENetPacket* packet) {
@@ -212,9 +214,7 @@ void Client::packetReceived(ENetPacket* packet) {
                         const int count = weapon == SHOTGUN ? 3 : 1;
                         
                         if (weapons.at(weapon).bulletsCount == 0) { // knife
-                            auto& lvl = srv.getLevel();
-
-                            for (auto& [id, pl] : lvl.getPlayers()) {
+                            for (auto& [id, pl] : level.getPlayers()) {
                                 if (id == getID() || pl.isDead()) continue;
 
                                 auto playerPos = pl.getPos();
@@ -225,7 +225,7 @@ void Client::packetReceived(ENetPacket* packet) {
                                 };
 
                                 if (Vector2Distance(playerPos, pos) <= 2.f && playerLookingAtPl) {
-                                    lvl.damage(id, pl, getID(), weapons.at(weapon).damage);
+                                    level.damage(EntityType::PLAYER, getID(), EntityType::PLAYER, id, weapons.at(weapon).damage);
                                 }
                             }
                         } else { // gun
@@ -243,7 +243,7 @@ void Client::packetReceived(ENetPacket* packet) {
                                     0, wpn.lifeTime, playerId, weapon
                                 };
                                 level.addBullet(bullet);
-                                sendBullet(bullet, shotAngle);
+                                level.onBulletAdd(bullet, angle);
                             }
                         }
                         player.setReload(weapon, wpn.reloadTime);
