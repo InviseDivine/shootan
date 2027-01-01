@@ -275,7 +275,7 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::ROUNDEND: {
             RoundEndPacket* pack = reinterpret_cast<RoundEndPacket*>(packet->data);
-            game.setEnd(pack->winner != 0, pack->winner);
+            game.setEnd(pack->ended, pack->winner);
             break;
         }
 
@@ -310,6 +310,9 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
             if (auto* player = level.findPlayer(pack->id)) {
                 player->setPos(pack->position);
+                player->setPrevPosition(pack->position);
+                player->setVelocity({});
+                
                 if (pack->id == game.getMyId()) {
                     game.setMyDied(false);
                 } else {

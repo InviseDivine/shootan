@@ -6,6 +6,7 @@
 
 class ClientLevel : public Level {
 public:
+    void reset() { clearLevel(); m_explosions.clear(); }
     void render();
     void showExplosion(Vector2 pos);
     void drawPlayer(const Player& player, Vector2 pos, float angle, bool showWeapon = true) const;

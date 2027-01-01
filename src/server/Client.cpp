@@ -101,16 +101,17 @@ void Client::packetReceived(ENetPacket* packet) {
             *(CollectibleType*)(levelPacket + i) = coll.respawnTime > 0 ? CollectibleType::NONE : coll.type;
             i++;
         }
-        *(bool*)(levelPacket + i) = level.getMode();
+        *(bool*)(levelPacket + i) = level.autoRespawn();
         sendBytes(levelPacket, lvlSize, true);
 
         auto& pos = level.getRandomSpawn();
 
-        auto& player = level.addPlayer(playerId);
-        player.setHat(hat);
-        player.setNickname(pack->username);
-
-        player.setPos(pos);
+        Player joining;
+        joining.setHat(hat);
+        joining.setNickname(pack->username);
+        joining.setPos(pos);
+        
+        auto& player = level.addPlayer(playerId, std::move(joining));
 
         AddPlayerPacket newPlayerPacket {
             .peerId = playerId,
@@ -147,22 +148,19 @@ void Client::packetReceived(ENetPacket* packet) {
 
         delete[] levelPacket;
 
-        if (level.getMode()) {
-            for (const auto& [id, zombie] : level.getEnemies()) {
-                if (id != playerId) {
-                    AddZombiePacket zombiePacket {
-                        .id = id,
-                        .type = zombie->getType(),
-                        .pos = zombie->getPos(),
-                        .hat = zombie->getHat(),
-                        .weapon = zombie->getWeapon()
-                    };
-
-                    sendPacketTo(zombiePacket);
-                }
-            }
+        for (const auto& [id, zombie] : level.getEnemies()) {
+            if (zombie->isDead()) continue;
+            sendPacketTo(AddZombiePacket{
+                .id = id,
+                .type = zombie->getType(),
+                .pos = zombie->getPos(),
+                .hat = zombie->getHat(),
+                .weapon = zombie->getWeapon()
+            });
         }
+        if (level.roundEnded()) sendPacketTo(RoundEndPacket{ .ended = true });
     } else {
+        if (level.roundEnded() && header != Header::MESSAGE) return;
         auto& player = level.getPlayer(playerId);
         switch (header) {
             case Header::MOVE: {
@@ -342,22 +340,9 @@ void Client::packetReceived(ENetPacket* packet) {
                 break;
             }
 
-            case Header::REVIVE: {
-                if (!player.isDead()) break;
-
-                const auto pos = level.getRandomSpawn();
-                player.setPos(pos);
-                player.setHp(100);
-
-                RevivePacket revivePacket {
-                    .id = playerId,
-                    .position = pos
-                };
-
-                srv.broadcast(revivePacket);
-
+            case Header::REVIVE:
+                level.requestRespawn(player);
                 break;
-            }
 
             default:
                 break;

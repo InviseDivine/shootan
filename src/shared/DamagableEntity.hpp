@@ -6,6 +6,8 @@
 
 class Player;
 
+enum class Team { Survivors, Infected };
+
 class DamagableEntity : public Entity {
 public:
     uint32_t getId() const { return m_id; }
@@ -19,6 +21,7 @@ public:
         return lost;
     }
 
+    virtual Team getTeam() const = 0;
     virtual Player* asPlayer() { return nullptr; }
 
 private:

@@ -15,7 +15,8 @@ public:
     virtual void onScoreChanged(uint32_t killerId, uint32_t deadId, int score, bool isKillerPlayer = true) = 0;
     virtual void onHealthChanged(uint32_t id, int hp, bool isDamagedPlayer) = 0;
     virtual void onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int damage, bool isOwnerPlayer) = 0;
-    virtual void onRoundChanged(uint32_t winner) = 0;
+    virtual void onRoundChanged(bool ended, uint32_t winner) = 0;
+    virtual void onPlayerRespawned(uint32_t id, Vector2 position) = 0;
     virtual void onGrenadeAdded(uint32_t recipient, GrenadeType type) = 0;
     virtual void onGrenadeRemoved(uint32_t grenadeId) = 0;
     virtual void onMessage(std::string message) = 0;

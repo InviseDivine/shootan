@@ -4,6 +4,7 @@
 
 class Player : public DamagableEntity {
 public:
+    Team getTeam() const override { return Team::Survivors; }
     void onTick(Level& level) override;
     void applyInput(const Level& level, const std::array<bool, MovementType::COUNT>& input);
 

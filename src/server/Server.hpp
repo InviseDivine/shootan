@@ -42,7 +42,8 @@ public:
     void onScoreChanged(uint32_t killerId, uint32_t deadId, int score, bool isKillerPlayer = true) override;
     void onHealthChanged(uint32_t id, int hp, bool isDamagedPlayer) override;
     void onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int damage, bool isOwnerPlayer) override;
-    void onRoundChanged(uint32_t winner) override;
+    void onRoundChanged(bool ended, uint32_t winner) override;
+    void onPlayerRespawned(uint32_t id, Vector2 position) override;
     void onGrenadeAdded(uint32_t recipient, GrenadeType type) override;
     void onGrenadeRemoved(uint32_t grenadeId) override;
     void onMessage(std::string message) override;

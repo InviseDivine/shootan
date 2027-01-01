@@ -3,15 +3,13 @@
 #include <Level.hpp>
 #include <Weapons.hpp>
 #include <cstdint>
-#include <format>
 #include <fstream>
 #include <cmath>
 #include <cstring>
 #include <memory>
 #include <vector>
 #include <zlib.h>
-#include <Zombiemode.hpp>
-#include <Deathmatch.hpp>
+#include <ZombieSurvival.hpp>
 
 #define Vector2Equal(a, b) (a.x == b.x && a.y == b.y)
 
@@ -20,7 +18,9 @@ bool CheckCollisionEntityPoint(Vector2 point, const Entity& entity) {
     return point.x >= pos.x && point.x < pos.x + 1.f && point.y >= pos.y && point.y < pos.y + 1.f;
 }
 
-Level::Level() : m_gen(std::random_device{}()), m_scoreLimit(10), m_gamemode(std::make_unique<Zombiemode>()) {}
+Level::Level() : m_gen(std::random_device{}()), m_gamemode(std::make_unique<ZombieSurvival>(*this)) {
+    m_gamemode->onStart();
+}
 
 Level::Level(LevelEvents& events) : Level() {
     m_events = &events;
@@ -40,8 +40,14 @@ void Level::clearLevel() {
     m_background.fill(AIR);
     m_collectibles.clear();
     m_respawnPoints.clear();
-    m_bullets.clear();
-    m_grenades.clear();
+    clearProjectiles();
+    m_players.clear();
+    m_enemies.clear();
+    m_nextZombieId = m_nextBulletId = m_nextGrenadeId = 0;
+    m_autoRespawn = false;
+    m_roundEnd = false;
+    m_ticksEnd = 0;
+    m_gamemode->onStart();
 }
 
 // Жалкая попытка убрать повторяющийся код
@@ -133,15 +139,13 @@ bool Level::loadFromPacket(const uint8_t* bytes, size_t length) {
         items.push_back({{x, y}, (CollectibleType) type, 0, false});
     }
 
+    // The final byte describes the server's respawn policy.
     if (end - bytes != 1 || *bytes > 1) return false;
-    if (*bytes) m_gamemode = std::make_unique<Zombiemode>();
-    else m_gamemode = std::make_unique<Deathmatch>();
+    m_autoRespawn = *bytes != 0;
 
     std::copy(decompressedData.begin(), decompressedData.end(), m_world.begin());
     std::copy(decompressedBg.begin(), decompressedBg.end(), m_background.begin());
     m_collectibles.swap(items);
-
-    
     return true;
 }
 
@@ -243,86 +247,128 @@ bool Level::collect(uint32_t id, Player& player, CollectibleType type) {
     return true;
 }
 
-void Level::restartGame() {
-    for (auto& [id, player] : m_players) {
-        player.setScore(0);
+Player& Level::addPlayer(uint32_t id, Player player) {
+    player.m_id = id;
+    auto [it, added] = m_players.try_emplace(id, std::move(player));
+    if (added && m_events) {
+        m_gamemode->onPlayerJoin(it->second);
+        m_gamemode->onPlayerSpawn(it->second);
+    }
+    return it->second;
+}
 
-        auto pos = getRandomSpawn();
-        player.setPos(pos);
-
-        m_events->onPlayerMoved(id, pos);
-
-        player.resetInventory();
-        player.resetReloads();
-        player.setHp(100);
-        player.setCurrentWeapon(WeaponType::GUN);
-
-        m_events->onRoundChanged(0);
+void Level::removePlayer(uint32_t id) {
+    auto* player = findPlayer(id);
+    if (!player) return;
+    if (m_events) m_gamemode->onPlayerLeave(*player);
+    m_players.erase(id);
+    if (m_events && m_players.empty()) {
+        clearProjectiles();
+        m_roundEnd = false;
+        m_ticksEnd = 0;
     }
 }
 
-bool Level::damage(DamagableEntity& attacker, DamagableEntity& victim, int amount) {
-    if (&attacker != &victim && !m_gamemode->canHit(attacker, victim)) return false;
+size_t Level::countAlivePlayers() const {
+    return std::ranges::count_if(m_players, [](const auto& entry) {
+        return !entry.second.isDead();
+    });
+}
 
-    const int lost = victim.damage(amount);
+void Level::clearEnemies() {
+    if (m_events) {
+        for (const auto& [id, enemy] : m_enemies) m_events->onZombieRemove(id);
+    }
+    m_enemies.clear();
+}
+
+void Level::broadcastMessage(std::string message) {
+    if (m_events) m_events->onMessage(std::move(message));
+}
+
+bool Level::requestRespawn(Player& player) {
+    if (m_roundEnd || !player.isDead() || !m_gamemode->canRespawn(player)) return false;
+    respawn(player);
+    return true;
+}
+
+void Level::respawn(Player& player) {
+    player.setPos(getRandomSpawn());
+    player.setVelocity({});
+    player.setHp(100);
+
+    m_gamemode->onPlayerSpawn(player);
+    
+    if (m_events) m_events->onPlayerRespawned(player.getId(), player.getPos());
+}
+
+void Level::endRound(const Player* winner) {
+    if (m_roundEnd) return;
+    m_roundEnd = true;
+    m_ticksEnd = restartDelay;
+    m_gamemode->onEnd();
+    if (m_events) m_events->onRoundChanged(true, winner ? winner->getId() : 0);
+}
+
+void Level::restartRound() {
+    m_roundEnd = false;
+    clearProjectiles();
+    for (auto& [id, player] : m_players) {
+        player.resetInventory();
+        player.resetReloads();
+        player.setGrenade(GRENADE_NONE);
+        player.setCurrentWeapon(WeaponType::GUN);
+    }
+    m_gamemode->onRestart();
+    m_events->onRoundChanged(false, 0);
+}
+
+bool Level::damage(DamagableEntity& attacker, DamagableEntity& victim, int amount) {
+    if (m_roundEnd || victim.isDead() || !m_gamemode->canDamage(attacker, victim)) return false;
+    const int lost = victim.damage(m_gamemode->modifyDamage(attacker, victim, amount));
     if (lost == 0) return false;
+
+    m_gamemode->onDamage(attacker, victim, lost);
+    if (victim.isDead()) m_gamemode->onKill(attacker, victim);
+    if (!m_events) return true;
 
     auto* killer = attacker.asPlayer();
     auto* player = victim.asPlayer();
-
-    const bool scored = victim.isDead() && killer && player && !m_roundEnd;
-
-    if (scored) killer->recordKill(*player);
-    if (!m_events) return true;
-
-    if (killer && player) {
-        m_events->onDamageDealt(killer->getId(), player->getId(), lost, true);
-    }
-
+    if (killer && player) m_events->onDamageDealt(killer->getId(), player->getId(), lost, true);
     if (!victim.isDead()) {
         m_events->onHealthChanged(victim.getId(), victim.getHp(), player != nullptr);
-        return true;
+    } else if (player) {
+        m_events->onScoreChanged(attacker.getId(), player->getId(), killer ? killer->getScore() : 0, killer != nullptr);
     }
-
-    if (!player) return true;
-
-    if (scored) {
-        if (killer == player) {
-            m_events->onMessage(std::format("{} killed himself with grenade", killer->getNickname()));
-        } else {
-            m_events->onMessage(std::format("{} killed by {}", player->getNickname(), killer->getNickname()));
-        }
-    }
-
-    m_events->onScoreChanged(attacker.getId(), player->getId(), killer ? killer->getScore() : 0, killer != nullptr);
-
-    if (scored && killer != player && killer->getScore() >= m_scoreLimit) {
-        m_events->onRoundChanged(killer->getId());
-        m_events->onMessage(std::format("{} wins!", killer->getNickname()));
-        m_roundEnd = true;
-        m_ticksEnd = restartDelay;
-    }
-
     return true;
 }
 
 void Level::update() {
-    if (m_events == nullptr || m_gamemode == nullptr) return;
-
-    if (m_ticksEnd > 0) {
-        m_ticksEnd -= 1.f;
-    } else if (m_roundEnd) {
-        restartGame();
-        m_roundEnd = false;
+    if (!m_events) return;
+    if (m_roundEnd) {
+        if (--m_ticksEnd == 0) restartRound();
+        return;
     }
 
+    updateEnemies();
+    updateCollectibles();
+    updateBullets();
+    for (auto& [id, player] : m_players) player.tickReloads();
+    updateGrenades();
+    removeDeadEnemies();
+    if (!m_roundEnd) m_gamemode->onTick();
+}
+
+void Level::updateEnemies() {
     for (auto& [id, zombie] : m_enemies) {
         if (zombie->isDead()) continue;
         zombie->onTick(*this);
 
         onZombieMove(zombie->getPos(), id);
     }
-    
+}
+
+void Level::updateCollectibles() {
     for (auto& coll : m_collectibles) {
         if (coll.respawnTime > 0) {
             coll.respawnTime -= 1.f;
@@ -341,6 +387,9 @@ void Level::update() {
         }
     }
 
+}
+
+void Level::updateBullets() {
     std::erase_if(m_bullets, [&](Bullet& bullet) {
         const auto pos = bullet.getPos();
         const auto ownerId = bullet.getOwner();
@@ -370,11 +419,9 @@ void Level::update() {
 
         return false;
     });
+}
 
-    for (auto& [id, player] : m_players) {
-        player.tickReloads();
-    }
-
+void Level::updateGrenades() {
     std::erase_if(m_grenades, [&](Grenade& grenade) {
         const auto& stats = grenades.at(grenade.getGrenadeId() - 1);
 
@@ -404,14 +451,14 @@ void Level::update() {
         m_events->onGrenadeRemoved(grenade.getId());
         return true;
     });
+}
 
+void Level::removeDeadEnemies() {
     std::erase_if(m_enemies, [&](const auto& entry) {
         if (!entry.second->isDead()) return false;
         m_events->onZombieRemove(entry.first);
         return true;
     });
-
-    m_gamemode->onTick(*this, *m_events);
 }
 
 bool Level::isSolid(int x, int y) const {

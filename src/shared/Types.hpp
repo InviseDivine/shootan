@@ -299,6 +299,7 @@ struct RemoveBulletPacket {
 struct RoundEndPacket {
     Header header = Header::ROUNDEND;
     uint32_t winner = 0;
+    bool ended = false;
 };
 
 struct UpdateCollectiblePacket {

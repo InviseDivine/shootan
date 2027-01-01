@@ -18,6 +18,7 @@ public:
           m_size(size), m_type(type), m_speedX(speedX) {
             m_pos = pos;
           }
+    Team getTeam() const override { return Team::Infected; }
     void onTick(Level& level) override;
 
     virtual void findTarget(Level& level);

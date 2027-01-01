@@ -106,6 +106,7 @@ public:
 
             player.setHp(0);
         } else {
+            m_died = false;
             player.setHp(100);
         }
     }

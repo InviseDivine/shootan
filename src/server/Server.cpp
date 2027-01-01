@@ -33,6 +33,11 @@ int Server::init() {
         return 1;
     }
 
+    if (m_level.getSpawnpoints().empty()) {
+        std::cerr << "The map needs at least one spawn point." << std::endl;
+        return 1;
+    }
+    
     return update();
 }
 
@@ -173,8 +178,12 @@ void Server::onDamageDealt(uint32_t recipient, uint32_t damageReceiver, int dama
     m_clients.at(recipient).sendPacketTo(DamagePacket{ .damageReceiver = damageReceiver, .damage = damage, .isOwnerPlayer = isOwnerPlayer });
 }
 
-void Server::onRoundChanged(uint32_t winner) {
-    broadcast(RoundEndPacket{ .winner = winner });
+void Server::onPlayerRespawned(uint32_t id, Vector2 position) {
+    broadcast(RevivePacket{ .id = id, .position = position });
+}
+
+void Server::onRoundChanged(bool ended, uint32_t winner) {
+    broadcast(RoundEndPacket{ .winner = winner, .ended = ended });
 }
 
 void Server::onGrenadeAdded(uint32_t recipient, GrenadeType type) {

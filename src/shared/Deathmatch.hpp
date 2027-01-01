@@ -1,7 +1,15 @@
-#include "Gamemode.hpp"
+#pragma once
+
+#include <Gamemode.hpp>
 
 class Deathmatch : public Gamemode {
 public:
-    void onTick(Level& lvl, LevelEvents& events) override {}
-    bool canHit(DamagableEntity& from, DamagableEntity& to) const override;
+    using Gamemode::Gamemode;
+    
+    std::string_view getName() const override { return "Deathmatch"; }
+    void onKill(DamagableEntity& killer, DamagableEntity& victim) override;
+    void onRestart() override;
+
+private:
+    int m_scoreLimit = 10;
 };
