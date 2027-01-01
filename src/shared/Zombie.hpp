@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Types.hpp"
-#include <Entity.hpp>
+#include <DamagableEntity.hpp>
 
 enum EnemyState {
     SEARCH = 0,
@@ -10,7 +10,7 @@ enum EnemyState {
     RUN
 };
 
-class Zombie : public Entity {
+class Zombie : public DamagableEntity {
 public:
     Zombie(Vector2 size, EnemyType type = EnemyType::ZOMBIE, 
         Vector2 pos = { 0 }, Hat hat = Hat::NONE_HAT, WeaponType weapon = WeaponType::GUN, float speedX = 0.03f)

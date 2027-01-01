@@ -214,20 +214,13 @@ void Client::packetReceived(ENetPacket* packet) {
                         const int count = weapon == SHOTGUN ? 3 : 1;
                         
                         if (weapons.at(weapon).bulletsCount == 0) { // knife
-                            for (auto& [id, pl] : level.getPlayers()) {
-                                if (id == getID() || pl.isDead()) continue;
-
-                                auto playerPos = pl.getPos();
-
-                                bool playerLookingAtPl{
-                                    (std::cos(angle) >= 0 && playerPos.x >= pos.x) ||
-                                    (std::cos(angle) < 0  && playerPos.x <= pos.x)
-                                };
-
-                                if (Vector2Distance(playerPos, pos) <= 2.f && playerLookingAtPl) {
-                                    level.damage(EntityType::PLAYER, getID(), EntityType::PLAYER, id, weapons.at(weapon).damage);
-                                }
-                            }
+                            level.visitTargets([&](DamagableEntity& target) {
+                                const auto targetPos = target.getPos();
+                                const bool facing = std::cos(angle) >= 0 ? targetPos.x >= pos.x : targetPos.x <= pos.x;
+                                if (&target != &player && facing && Vector2Distance(targetPos, pos) <= 2.f)
+                                    level.damage(player, target, wpn.damage);
+                                return false;
+                            });
                         } else { // gun
                             for (int i = 0; i < count; ++i) {
                                 const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
@@ -355,7 +348,6 @@ void Client::packetReceived(ENetPacket* packet) {
                 const auto pos = level.getRandomSpawn();
                 player.setPos(pos);
                 player.setHp(100);
-                player.setDead(false);
 
                 RevivePacket revivePacket {
                     .id = playerId,

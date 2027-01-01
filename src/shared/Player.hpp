@@ -1,16 +1,19 @@
 #pragma once
 
-#include <Entity.hpp>
+#include <DamagableEntity.hpp>
 
-class Player : public Entity {
+class Player : public DamagableEntity {
 public:
     void onTick(Level& level) override;
     void applyInput(const Level& level, const std::array<bool, MovementType::COUNT>& input);
 
     Hat getHat() const { return m_hat; }
     void setHat(Hat value) { m_hat = value; }
-    bool isDead() const { return m_isDied; }
-    void setDead(bool value) { m_isDied = value; }
+    Player* asPlayer() override { return this; }
+    void recordKill(const Player& victim) {
+        if (&victim != this) ++m_score;
+        else if (m_score > 0) --m_score;
+    }
     WeaponType getCurrentWeapon() const { return m_currentWeapon; }
     void setCurrentWeapon(WeaponType value) { m_currentWeapon = value; }
     const std::string& getNickname() const { return m_nickname; }
@@ -41,7 +44,6 @@ public:
 private:
 
     Hat m_hat = Hat::NONE_HAT;
-    bool m_isDied = false;
     WeaponType m_currentWeapon = WeaponType::GUN;
 
     std::string m_nickname = "";

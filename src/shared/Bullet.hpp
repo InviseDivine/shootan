@@ -21,7 +21,7 @@ public:
     void setOwner(uint32_t value) { m_owner = value; }
     uint8_t getWeaponId() const { return m_weaponId; }
     void setWeaponId(uint8_t value) { m_weaponId = value; }
-    bool getIsOwnerPlayer() { return m_isOwnerPlayer; }
+    bool isOwnerPlayer() { return m_isOwnerPlayer; }
 private:
     uint32_t m_id{};
 

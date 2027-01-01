@@ -50,9 +50,6 @@ void Zombiemode::onTick(Level& lvl, LevelEvents& events) {
     }
 }
 
-bool Zombiemode::canHit(Level& lvl, EntityType from, EntityType to) {
-    if (from == EntityType::PLAYER && to == EntityType::ZOMBIE) return true;
-    if (from == EntityType::ZOMBIE && to == EntityType::PLAYER) return true;
-
-    return false;
+bool Zombiemode::canHit(DamagableEntity& from, DamagableEntity& to) const {
+    return (from.asPlayer() != nullptr) != (to.asPlayer() != nullptr);
 }

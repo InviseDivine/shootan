@@ -94,10 +94,7 @@ void Game::drawScore() {
 
 void Game::setMyId(uint32_t id) {
     if (id == m_myId) return;
-    auto& players = m_level.getPlayers();
-    auto local = players.extract(m_myId);
-    local.key() = id;
-    players.insert(std::move(local));
+    m_level.rekeyPlayer(m_myId, id);
     m_myId = id;
 }
 

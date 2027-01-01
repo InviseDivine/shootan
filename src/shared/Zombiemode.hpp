@@ -4,7 +4,8 @@
 class Zombiemode : public Gamemode {
 public:
     void onTick(Level& lvl, LevelEvents& events) override;
-    bool canHit(Level& lvl, EntityType from, EntityType to) override;
+    bool canHit(DamagableEntity& from, DamagableEntity& to) const override;
+    bool isZombieMode() const override { return true; }
 
 protected:
     int m_wave = 1;

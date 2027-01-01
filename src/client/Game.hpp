@@ -93,12 +93,11 @@ public:
 
     void setDied(uint32_t id, bool died) { 
         if (auto* player = m_level.findPlayer(id)) {
-            player->setDead(died);
+            player->setHp(died ? 0 : 100);
         }
     }
     void setMyDied(bool died) {
         auto& player = getPlayer();
-        player.setDead(died);
 
         if (died) {
             m_alpha = 255;

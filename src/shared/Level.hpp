@@ -43,10 +43,29 @@ public:
     
     Player& getPlayer(uint32_t id) { return m_players.at(id); }
     Player& addPlayer(uint32_t id, Player player = {}) {
+        player.m_id = id;
         return m_players.try_emplace(id, std::move(player)).first->second;
     }
     void removePlayer(uint32_t id) { m_players.erase(id); }
-    void damage(EntityType fromType, uint32_t fromId, EntityType victimType, uint32_t victimId, int amount);
+    void rekeyPlayer(uint32_t oldId, uint32_t newId) {
+        auto node = m_players.extract(oldId);
+        node.key() = newId;
+        node.mapped().m_id = newId;
+        m_players.insert(std::move(node));
+    }
+    bool damage(DamagableEntity& attacker, DamagableEntity& victim, int amount);
+
+    template<class Visitor>
+    bool visitTargets(Visitor visit) {
+        for (auto& [id, player] : m_players)
+            if (!player.isDead() && visit(player)) return true;
+
+        for (auto& [id, zombie] : m_enemies)
+            if (!zombie->isDead() && visit(*zombie)) return true;
+
+        return false;
+    }
+
     void update();
 
     void updatePrediction();
@@ -56,21 +75,18 @@ public:
     uint32_t addZombie(std::unique_ptr<Zombie> zombie) {
         auto id = nextZombieId();
 
-        m_enemies.emplace(id, std::move(zombie));
+        addZombie(id, std::move(zombie));
         m_events->onZombieAdd(id, *m_enemies[id]);
 
         return id;
     }
 
-    // dont use this
     void addZombie(uint32_t id, std::unique_ptr<Zombie> zombie) {
+        zombie->m_id = id;
         m_enemies.emplace(id, std::move(zombie));
     }
 
-    void removeZombie(uint32_t id) {
-        m_enemies.erase(id);
-        m_events->onZombieRemove(id);
-    }
+    void removeZombie(uint32_t id) { m_enemies.erase(id); }
 
     std::unordered_map<uint32_t, std::unique_ptr<Zombie>>& getEnemies() {
         return m_enemies;
@@ -140,7 +156,7 @@ public:
     void addEnemy(EnemyType type) {};
     void spawnEnemies() {};
 
-    bool getMode() { return m_zombieMode; }
+    bool getMode() const { return m_gamemode->isZombieMode(); }
 protected:
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_world{};
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_background{};
@@ -171,12 +187,6 @@ private:
     bool m_roundEnd{};
     float m_ticksEnd{};
 
-    // TODO: Gamemodes
-    bool m_zombieMode = true;
-    uint32_t m_wave = 1;
-    uint32_t m_ticksUntilWave = 10 * TICKS;
-    bool m_paused = false;
-    bool m_waveStarted = false;
     std::unordered_map<uint32_t, std::unique_ptr<Zombie>> m_enemies;
     uint32_t m_nextZombieId = 0;
 

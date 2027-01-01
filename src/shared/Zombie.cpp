@@ -123,7 +123,7 @@ void Zombie::attack(Level &level) {
                 Bullet bullet{
                     origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
                     level.nextBulletId(),
-                    0, wpn.lifeTime, 0, m_weapon, false
+                    0, wpn.lifeTime, getId(), m_weapon, false
                 };
 
                 level.addBullet(bullet);

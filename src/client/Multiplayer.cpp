@@ -139,9 +139,8 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
                 game.getPlayer().setPos(pack->position);
             } else {
                 Player p;
-                p.setHp(pack->hp);
+                p.setHp(pack->isDied ? 0 : pack->hp);
                 p.setHat(pack->hat);
-                p.setDead(pack->isDied);
                 p.setCurrentWeapon(pack->currentWeapon);
                 p.setNickname(pack->nickname);
 
@@ -223,21 +222,15 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::SETSCORE: {
             ScorePacket* pack = reinterpret_cast<ScorePacket*>(packet->data);
-            printf("score packet \n");
             const auto myId = game.getMyId();
-            if (pack->deadId == myId) {
-                printf("im dead!\n");
-                game.setMyDied(true);
-            } else {
-                game.setDied(pack->deadId, true);
-            }
+            if (pack->deadId == myId) game.setMyDied(true);
+            else game.setDied(pack->deadId, true);
 
-            if (pack->killerId == myId) {
-                game.addNotification(pack->score);
-            } else {
-                if (pack->isKillerPlayer) {
+            if (pack->isKillerPlayer) {
+                if (pack->killerId == myId && pack->deadId != myId && pack->score > game.getPlayer().getScore())
+                    game.addNotification(pack->score);
+                else
                     game.setScore(pack->killerId, pack->score);
-                }
             }
             break;
         }
@@ -245,9 +238,10 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
         case Header::SETHP: {
             SetHpPacket* pack = reinterpret_cast<SetHpPacket*>(packet->data);
 
-            printf("damage \n");
             if (pack->isDamagedPlayer) {
                 game.setHp(pack->id, pack->hp);
+            } else if (auto* zombie = level.findZombie(pack->id)) {
+                zombie->setHp(pack->hp);
             }
 
             break;
@@ -320,7 +314,6 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
                     game.setMyDied(false);
                 } else {
                     player->setHp(100);
-                    player->setDead(false);
                 }
             }
 
