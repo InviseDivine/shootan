@@ -288,8 +288,6 @@ void Level::damage(EntityType fromType, uint32_t fromId, EntityType victimType, 
         }
     }
 
-    m_events->onDamageDealt(fromId, victimId, amount, fromType == EntityType::PLAYER);
-
     if (fromType == EntityType::PLAYER) {
         auto* attacker = dynamic_cast<Player*>(fromEntity);
         const auto& attackerName = attacker->getNickname();
@@ -308,7 +306,8 @@ void Level::damage(EntityType fromType, uint32_t fromId, EntityType victimType, 
                 }
             }
 
-            m_events->onScoreChanged(fromId, victimId, score);
+            // m_events->onScoreChanged(fromId, victimId, score);
+            m_events->onDamageDealt(fromId, victimId, amount, fromType == EntityType::PLAYER);
         }
 
         if (fromId != victimId && score >= m_scoreLimit) {

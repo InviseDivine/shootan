@@ -8,7 +8,7 @@ void Zombiemode::onTick(Level& lvl, LevelEvents& events) {
     if (m_ticksUntilNextWave > 0) {
         m_ticksUntilNextWave--;
 
-        if (m_ticksUntilNextWave % TICKS) {
+        if (m_ticksUntilNextWave % TICKS == 0) {
             events.onMessage(std::format("Wave starts in {}", m_ticksUntilNextWave / TICKS));
         }
     }
@@ -37,12 +37,12 @@ void Zombiemode::onTick(Level& lvl, LevelEvents& events) {
             auto id = lvl.addZombie(std::move(zombie));
         }
 
-        events.onMessage(std::format("Wave started!"));
+        events.onMessage(std::format("Wave started! Added {} zombies", enemyCount));
         return;
     }
 
     // Should be in callback "onFrag" or something
-    if (lvl.getEnemies().size() == 0) {
+    if (m_waveStarted && lvl.getEnemies().size() == 0) {
         m_waveStarted = false;
         m_ticksUntilNextWave = 30 * TICKS;
         m_wave++;
