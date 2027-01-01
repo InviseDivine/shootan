@@ -1,9 +1,9 @@
 #include "Types.hpp"
 #include <Zombie.hpp>
 #include <Level.hpp>
-#include <unistd.h>
 #include <raymath.h>
 #include "Weapons.hpp"
+#include <cstdint>
 
 constexpr int shootRange = 10;
 
