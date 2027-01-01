@@ -146,6 +146,9 @@ bool Level::loadFromPacket(const uint8_t* bytes, size_t length) {
     std::copy(decompressedData.begin(), decompressedData.end(), m_world.begin());
     std::copy(decompressedBg.begin(), decompressedBg.end(), m_background.begin());
     m_collectibles.swap(items);
+
+    std::memcpy(&m_zombieMode, bytes, 1);
+    
     return true;
 }
 

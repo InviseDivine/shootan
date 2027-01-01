@@ -17,8 +17,6 @@ constexpr float zoom        = 0.06f;
 #else
 #include <raymath.h>
 
-#define RL_VECTOR2_TYPE
-
 typedef struct Rectangle {
     float x;
     float y;

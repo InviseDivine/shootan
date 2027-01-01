@@ -222,6 +222,7 @@ void Multiplayer::handlePacket(ENetPacket* packet) {
 
         case Header::SETSCORE: {
             ScorePacket* pack = reinterpret_cast<ScorePacket*>(packet->data);
+            printf("score packet \n");
             const auto myId = game.getMyId();
             if (pack->deadId == myId) game.setMyDied(true);
             else game.setDied(pack->deadId, true);

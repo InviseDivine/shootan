@@ -171,6 +171,10 @@ public:
 
     std::mt19937& getGen() { return m_gen; }
 
+    void addEnemy(EnemyType type) {};
+    void spawnEnemies() {};
+
+    bool getMode() { return m_zombieMode; }
 protected:
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_world{};
     std::array<uint8_t, WORLD_SIZE * WORLD_SIZE> m_background{};

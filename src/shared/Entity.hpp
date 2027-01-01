@@ -25,6 +25,9 @@ protected:
         bool bounceX;
     };
 
+    // ...and its too
+    int m_hp = 100;
+
     void translate(Vector2 delta);
     bool moveBody(const Level& level, const Motion& motion);
 };
