@@ -33,19 +33,17 @@ std::string Game::getSetting(std::string key) {
 
 void Game::setEnd(bool end, uint32_t id) {
     m_end = end;
-    
-    if (id == 0) {
-        for (auto& [id, plr] : m_level.getPlayers()) {
-            plr.setCurrentWeapon((WeaponType) 0);
-            plr.setHp(100);
-            plr.setScore(0);
-        }
+    m_winner = id;
+    m_level.clearProjectiles();
+    if (end) return;
 
-        getPlayer().resetInventory();
-        
-        m_winner = 0;
-    } else {
-        m_winner = id;
+    m_died = false;
+    for (auto& [playerId, player] : m_level.getPlayers()) {
+        player.setCurrentWeapon(GUN);
+        player.setScore(0);
+        player.resetInventory();
+        player.resetReloads();
+        player.setGrenade(GRENADE_NONE);
     }
 }
 
@@ -85,7 +83,7 @@ void Game::drawScore() {
 
         DrawText(text, x + 40, yClient, 20, WHITE);
 
-        if (m_winner == id) {
+        if (m_end && m_winner != 0 && m_winner == id) {
             rm.drawSpriteFromSheet(CROWN_SPRITE, {x + 40 + MeasureText(text, 20) + 20, yClient, 20.f, 20.f}, {0, 0}, 0, WHITE);
         }
         count++;
@@ -94,10 +92,7 @@ void Game::drawScore() {
 
 void Game::setMyId(uint32_t id) {
     if (id == m_myId) return;
-    auto& players = m_level.getPlayers();
-    auto local = players.extract(m_myId);
-    local.key() = id;
-    players.insert(std::move(local));
+    m_level.rekeyPlayer(m_myId, id);
     m_myId = id;
 }
 
@@ -106,7 +101,9 @@ void Game::cleanup() {
     const auto& current = getPlayer();
     local.setHat(current.getHat());
     local.setNickname(current.getNickname());
-    m_level = ClientLevel();
+    m_level.reset();
+    m_end = m_died = false;
+    m_winner = 0;
     m_ticksSinceMove = 0;
     m_loaded = false;
     m_myId = 0;
@@ -535,7 +532,7 @@ void Game::update() {
     // Clearing input
     m_type = { 0 };
 
-    if (!m_chatOpened && !m_paused) {
+    if (!m_end && !m_chatOpened && !m_paused) {
         const bool dead = localPlayer.isDead();
         const Vector2 gunPos{pos.x + 0.5f, pos.y + 0.5f};
         
@@ -543,7 +540,7 @@ void Game::update() {
             m_showDebug ^= 1;
         }
 
-        if (dead && IsKeyPressed(KEY_R)) mp.sendPacket(RevivePacket{});
+        if (dead && !m_level.autoRespawn() && IsKeyPressed(KEY_R)) mp.sendPacket(RevivePacket{});
 
         if (m_currentInput == InputType::KEYBOARD) {
             updateKeyboardInput();
@@ -826,10 +823,12 @@ void Game::render() {
     }
     
     // Death screen
-    if (dead && !m_paused) {
+    if ((dead || m_end) && !m_paused) {
         DrawRectangle(0, 0, screenWidth, screenHeight, {0, 0, 0, 150});
 
-        auto text = "You died! Press R to respawn";
+        const char* text = m_end ? "Round over! Restarting soon..."
+            : m_level.autoRespawn() ? "You died! Respawning between waves..."
+            : "You died! Press R to respawn";
 
         DrawText(text, (screenWidth - MeasureText(text, 30)) / 2, (screenHeight - 30) / 2, 30, WHITE);
     }
@@ -857,7 +856,7 @@ void Game::render() {
             cleanup();
         }
     } else {
-        if ((IsKeyDown(KEY_TAB) || m_end)) {
+        if (IsKeyDown(KEY_TAB) || (m_end && m_winner != 0)) {
             drawScore();
         } 
     }

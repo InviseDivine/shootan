@@ -23,6 +23,8 @@ typedef struct Rectangle {
     float width;
     float height;
 } Rectangle;
+
+#define RL_RECTANGLE_TYPE
 #endif
 
 enum Header : uint8_t {
@@ -55,8 +57,7 @@ enum Header : uint8_t {
 
 struct Weapon {
     float lifeTime;
-    int maxBullets;
-    int damage;
+    int damage;    
     int bulletsCount;
     float bulletSpeed;
     float reloadTime;
@@ -96,6 +97,7 @@ enum WeaponType : uint8_t {
     GUN = 0,
     SHOTGUN,
     SNIPER_RIFLE,
+    KNIFE,
 
     WEAPONS_COUNT
 };
@@ -148,6 +150,7 @@ enum Sprite {
     CROWN_SPRITE,
     GRENADE_SPRITE,
     CURSOR_SPRITE,
+    KNIFE_SPRITE,
 
     SPRITES_COUNT
 };
@@ -294,6 +297,7 @@ struct RemoveBulletPacket {
 struct RoundEndPacket {
     Header header = Header::ROUNDEND;
     uint32_t winner = 0;
+    bool ended = false;
 };
 
 struct UpdateCollectiblePacket {

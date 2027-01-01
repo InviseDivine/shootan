@@ -1,11 +1,13 @@
 #pragma once
 
+#include "Entity.hpp"
 #include "Types.hpp"
 #include "Zombie.hpp"
 #include <Bullet.hpp>
 #include <Grenade.hpp>
 #include <LevelEvents.hpp>
 #include <Player.hpp>
+#include <cstdint>
 #include <utility>
 #include <unordered_map>
 #include <random>
@@ -18,6 +20,8 @@
 #include <memory>
 #include <raymath.h>
 #include <ranges>
+#include <Gamemode.hpp>
+#include <Types.hpp>
 
 // TODO: Server properties
 constexpr int restartDelay = 10 * TICKS;
@@ -26,6 +30,19 @@ class Level {
 public:
     Level();
     explicit Level(LevelEvents& events);
+    Level(Level&&) = delete;
+    Level& operator=(Level&&) = delete;
+    const Gamemode& getGamemode() const { return *m_gamemode; }
+    
+    bool autoRespawn() const { return m_events ? m_gamemode->autoRespawn() : m_autoRespawn; }
+    bool roundEnded() const { return m_roundEnd; }
+    void endRound(const Player* winner = nullptr);
+    void broadcastMessage(std::string message);
+    void clearEnemies();
+    size_t countAlivePlayers() const;
+    bool requestRespawn(Player& player);
+    void respawn(Player& player);
+    void clearProjectiles() { m_bullets.clear(); m_grenades.clear(); }
 
     auto& getPlayers() { return m_players; }
     Player* findPlayer(uint32_t id) {
@@ -38,23 +55,48 @@ public:
     }
     
     Player& getPlayer(uint32_t id) { return m_players.at(id); }
-    Player& addPlayer(uint32_t id, Player player = {}) {
-        return m_players.try_emplace(id, std::move(player)).first->second;
+    Player& addPlayer(uint32_t id, Player player = {});
+    void removePlayer(uint32_t id);
+    void rekeyPlayer(uint32_t oldId, uint32_t newId) {
+        auto node = m_players.extract(oldId);
+        node.key() = newId;
+        node.mapped().m_id = newId;
+        m_players.insert(std::move(node));
     }
-    void removePlayer(uint32_t id) { m_players.erase(id); }
+    bool damage(DamagableEntity& attacker, DamagableEntity& victim, int amount);
+
+    template<class Visitor>
+    bool visitTargets(Visitor visit) {
+        for (auto& [id, player] : m_players)
+            if (!player.isDead() && visit(player)) return true;
+
+        for (auto& [id, zombie] : m_enemies)
+            if (!zombie->isDead() && visit(*zombie)) return true;
+
+        return false;
+    }
 
     void update();
 
     void updatePrediction();
     void clearLevel();
 
+    // Returns new zombie id
+    uint32_t addZombie(std::unique_ptr<Zombie> zombie) {
+        auto id = nextZombieId();
+
+        addZombie(id, std::move(zombie));
+        if (m_events) m_events->onZombieAdd(id, *m_enemies[id]);
+
+        return id;
+    }
+
     void addZombie(uint32_t id, std::unique_ptr<Zombie> zombie) {
+        zombie->m_id = id;
         m_enemies.emplace(id, std::move(zombie));
     }
 
-    void removeZombie(uint32_t id) {
-        m_enemies.erase(id);
-    }
+    void removeZombie(uint32_t id) { m_enemies.erase(id); }
 
     std::unordered_map<uint32_t, std::unique_ptr<Zombie>>& getEnemies() {
         return m_enemies;
@@ -92,13 +134,21 @@ public:
     }
 
     std::unordered_map<uint32_t, Player>::iterator findNearestPlayer(Vector2 pos) {
-        return std::ranges::min_element(
-            m_players,
-            {},
-            [&](const auto& entry) {
-                return Vector2DistanceSqr(pos, entry.second.getPos());
+        auto nearest = m_players.end();
+        float best = 0.f;
+
+        for (auto it = m_players.begin(); it != m_players.end(); ++it) {
+            if (it->second.isDead()) continue;
+
+            const auto distance = Vector2DistanceSqr(pos, it->second.getPos());
+            
+            if (nearest == m_players.end() || distance < best) {
+                nearest = it;
+                best = distance;
             }
-        );
+        }
+        
+        return nearest;
     }
     void addGrenade(Grenade grenade) { m_grenades.push_back(std::move(grenade)); }
 
@@ -141,9 +191,13 @@ private:
         m_events->onZombieMoved(id, pos);
     }
 
-    void restartGame();
+    void restartRound();
+    void updateEnemies();
+    void updateCollectibles();
+    void updateBullets();
+    void updateGrenades();
+    void removeDeadEnemies();
     bool collect(uint32_t id, Player& player, CollectibleType type);
-    void damage(uint32_t id, bool isOwnerPlayer, Entity& victim, uint32_t ownerId, int amount);
     bool isSolid(int x, int y) const;
     float clipX(Rectangle box, float dx) const;
     float clipY(Rectangle box, float dy) const;
@@ -152,16 +206,12 @@ private:
     uint32_t m_nextBulletId{};
     uint32_t m_nextGrenadeId{};
     std::mt19937 m_gen;
-    uint32_t m_scoreLimit;
+    bool m_autoRespawn{};
     bool m_roundEnd{};
-    float m_ticksEnd{};
+    uint32_t m_ticksEnd{};
 
-    // TODO: Gamemodes
-    bool m_zombieMode = true;
-    uint32_t m_wave = 1;
-    uint32_t m_ticksUntilWave = 10 * TICKS;
-    bool m_paused = false;
-    bool m_waveStarted = false;
     std::unordered_map<uint32_t, std::unique_ptr<Zombie>> m_enemies;
     uint32_t m_nextZombieId = 0;
+
+    std::unique_ptr<Gamemode> m_gamemode;
 };

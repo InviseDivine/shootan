@@ -13,10 +13,6 @@ public:
     void setPos(Vector2 value) { m_pos = value; }
     Vector2 getVelocity() const { return m_velocity; }
     void setVelocity(Vector2 value) { m_velocity = value; }
-    // NOTE: umm its here until we made same parent class
-    // for zombie and player
-    int getHp() const { return m_hp; }
-    void setHp(int value) { m_hp = value; }
 protected:
     Vector2 m_pos{};
     Vector2 m_velocity{};

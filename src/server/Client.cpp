@@ -2,13 +2,15 @@
 #include <Types.hpp>
 #include <algorithm>
 #include <cmath>
+#include "Entity.hpp"
+#include "Gamemode.hpp"
 #include "Level.hpp"
 #include "Server.hpp"
 #include <Weapons.hpp>
 #include <zlib.h>
 #include <cmath>
 #include <iostream>
-
+   
 #define MAX_NAME_LEN 30
 
 void Client::packetReceived(ENetPacket* packet) {
@@ -99,16 +101,17 @@ void Client::packetReceived(ENetPacket* packet) {
             *(CollectibleType*)(levelPacket + i) = coll.respawnTime > 0 ? CollectibleType::NONE : coll.type;
             i++;
         }
-        *(bool*)(levelPacket + i) = level.getMode();
+        *(bool*)(levelPacket + i) = level.autoRespawn();
         sendBytes(levelPacket, lvlSize, true);
 
         auto& pos = level.getRandomSpawn();
 
-        auto& player = level.addPlayer(playerId);
-        player.setHat(hat);
-        player.setNickname(pack->username);
-
-        player.setPos(pos);
+        Player joining;
+        joining.setHat(hat);
+        joining.setNickname(pack->username);
+        joining.setPos(pos);
+        
+        auto& player = level.addPlayer(playerId, std::move(joining));
 
         AddPlayerPacket newPlayerPacket {
             .peerId = playerId,
@@ -145,22 +148,19 @@ void Client::packetReceived(ENetPacket* packet) {
 
         delete[] levelPacket;
 
-        if (level.getMode()) {
-            for (const auto& [id, zombie] : level.getEnemies()) {
-                if (id != playerId) {
-                    AddZombiePacket zombiePacket {
-                        .id = id,
-                        .type = zombie->getType(),
-                        .pos = zombie->getPos(),
-                        .hat = zombie->getHat(),
-                        .weapon = zombie->getWeapon()
-                    };
-
-                    sendPacketTo(zombiePacket);
-                }
-            }
+        for (const auto& [id, zombie] : level.getEnemies()) {
+            if (zombie->isDead()) continue;
+            sendPacketTo(AddZombiePacket{
+                .id = id,
+                .type = zombie->getType(),
+                .pos = zombie->getPos(),
+                .hat = zombie->getHat(),
+                .weapon = zombie->getWeapon()
+            });
         }
+        if (level.roundEnded()) sendPacketTo(RoundEndPacket{ .ended = true });
     } else {
+        if (level.roundEnded() && header != Header::MESSAGE) return;
         auto& player = level.getPlayer(playerId);
         switch (header) {
             case Header::MOVE: {
@@ -210,22 +210,32 @@ void Client::packetReceived(ENetPacket* packet) {
                         const auto& wpn = weapons.at(weapon);
                         std::uniform_real_distribution<float> spread(-0.1f, 0.1f);
                         const int count = weapon == SHOTGUN ? 3 : 1;
-
-                        for (int i = 0; i < count; ++i) {
-                            const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
-                            const float cosA = cosf(shotAngle);
-                            const float sinA = sinf(shotAngle);
-                            const Vector2 origin{
-                                center.x + size.x * cosA - offsetY * sinA,
-                                center.y + size.x * sinA + offsetY * cosA
-                            };
-                            Bullet bullet{
-                                origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
-                                level.nextBulletId(),
-                                0, wpn.lifeTime, playerId, weapon
-                            };
-                            level.addBullet(bullet);
-                            level.onBulletAdd(bullet, angle);
+                        
+                        if (weapons.at(weapon).bulletsCount == 0) { // knife
+                            level.visitTargets([&](DamagableEntity& target) {
+                                const auto targetPos = target.getPos();
+                                const bool facing = std::cos(angle) >= 0 ? targetPos.x >= pos.x : targetPos.x <= pos.x;
+                                if (&target != &player && facing && Vector2Distance(targetPos, pos) <= 2.f)
+                                    level.damage(player, target, wpn.damage);
+                                return false;
+                            });
+                        } else { // gun
+                            for (int i = 0; i < count; ++i) {
+                                const float shotAngle = weapon == SHOTGUN ? angle + spread(level.getGen()) : angle;
+                                const float cosA = cosf(shotAngle);
+                                const float sinA = sinf(shotAngle);
+                                const Vector2 origin{
+                                    center.x + size.x * cosA - offsetY * sinA,
+                                    center.y + size.x * sinA + offsetY * cosA
+                                };
+                                Bullet bullet{
+                                    origin, {cosA * wpn.bulletSpeed, sinA * wpn.bulletSpeed},
+                                    level.nextBulletId(),
+                                    0, wpn.lifeTime, playerId, weapon
+                                };
+                                level.addBullet(bullet);
+                                level.onBulletAdd(bullet, angle);
+                            }
                         }
                         player.setReload(weapon, wpn.reloadTime);
                     }
@@ -330,23 +340,9 @@ void Client::packetReceived(ENetPacket* packet) {
                 break;
             }
 
-            case Header::REVIVE: {
-                if (!player.isDead()) break;
-
-                const auto pos = level.getRandomSpawn();
-                player.setPos(pos);
-                player.setHp(100);
-                player.setDead(false);
-
-                RevivePacket revivePacket {
-                    .id = playerId,
-                    .position = pos
-                };
-
-                srv.broadcast(revivePacket);
-
+            case Header::REVIVE:
+                level.requestRespawn(player);
                 break;
-            }
 
             default:
                 break;
